@@ -47,11 +47,18 @@ export function PreviewDetailDrawer({
   onClose,
 }: Props) {
   const [drawerImgFailed, setDrawerImgFailed] = useState(false);
+  const [descExpanded, setDescExpanded] = useState(false);
+  const [specsExpanded, setSpecsExpanded] = useState(false);
   const drawerThumb = (detail?.sku_info?.thumbnail_url || item?.thumbnail_url || "").trim();
 
   useEffect(() => {
     setDrawerImgFailed(false);
   }, [item?.sku_id, drawerThumb]);
+
+  useEffect(() => {
+    setDescExpanded(false);
+    setSpecsExpanded(false);
+  }, [item?.sku_id]);
 
   useEffect(() => {
     if (!item) return;
@@ -106,6 +113,16 @@ export function PreviewDetailDrawer({
   const traps = simPatch ? simPatch.traps : (detail?.analysis?.traps ?? []);
   const hasRealChart = activeSeries.length >= 2;
   const hasValidDrawerThumb = /^https?:\/\//i.test(drawerThumb) && !drawerImgFailed;
+  const productDescription = (detail?.sku_info?.description || "").trim();
+  const productSpecs = detail?.sku_info?.specs ?? [];
+  const descLines = productDescription
+    ? productDescription
+        .split(/\n+/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+    : [];
+  const hasLongDesc = productDescription.length > 260 || descLines.length > 4;
+  const visibleSpecs = specsExpanded ? productSpecs : productSpecs.slice(0, 6);
 
   const verdictBannerStyle =
     verdict.tone === "good"
@@ -395,7 +412,58 @@ export function PreviewDetailDrawer({
           )}
         </div>
 
-        {/* Section 4: Payment Options Breakdown */}
+        {/* Section 4: Product Description & Specs */}
+        {(descLines.length > 0 || productSpecs.length > 0) && (
+          <div className="dtp-drawer-section">
+            <h2 className="dtp-section-h2">Mô tả &amp; thông số sản phẩm</h2>
+            {descLines.length > 0 && (
+              <div className="dtp-desc-box">
+                <div className={`dtp-desc-text ${hasLongDesc && !descExpanded ? "dtp-desc-clamped" : ""}`}>
+                  {descLines.join("\n")}
+                </div>
+                {hasLongDesc && (
+                  <button
+                    type="button"
+                    className="dtp-inline-toggle"
+                    onClick={() => setDescExpanded((prev) => !prev)}
+                  >
+                    {descExpanded ? "Thu gọn mô tả" : "Xem thêm mô tả"}
+                  </button>
+                )}
+              </div>
+            )}
+            {productSpecs.length > 0 && (
+              <>
+                <div className="dtp-spec-list">
+                  {visibleSpecs.map((spec) => (
+                    <div key={spec.label} className="dtp-spec-row">
+                      <span className="dtp-spec-label">{spec.label}</span>
+                      <span className="dtp-spec-value">{spec.value}</span>
+                    </div>
+                  ))}
+                </div>
+                {productSpecs.length > 6 && (
+                  <button
+                    type="button"
+                    className="dtp-inline-toggle"
+                    style={{ marginTop: 10 }}
+                    onClick={() => setSpecsExpanded((prev) => !prev)}
+                  >
+                    {specsExpanded ? "Thu gọn thông số" : `Xem đủ ${productSpecs.length} thông số`}
+                  </button>
+                )}
+              </>
+            )}
+            <div className="dtp-desc-source">
+              Nguồn: {storeLabel} •{" "}
+              <a href={buyUrl} target="_blank" rel="noopener noreferrer">
+                Xem mô tả gốc
+              </a>
+            </div>
+          </div>
+        )}
+
+        {/* Section 5: Payment Options Breakdown */}
         {paymentTips.length > 0 && (
           <div className="dtp-drawer-section">
             <h2 className="dtp-section-h2">Ước tính theo cách thanh toán</h2>

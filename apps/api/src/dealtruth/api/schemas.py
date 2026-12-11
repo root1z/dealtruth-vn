@@ -134,6 +134,11 @@ class SeriesPoint(BaseModel):
     is_campaign_day: bool
 
 
+class ProductSpecItem(BaseModel):
+    label: str
+    value: str
+
+
 class SkuInfoDetail(BaseModel):
     sku_id: int
     listing_id: int
@@ -145,6 +150,8 @@ class SkuInfoDetail(BaseModel):
     is_official_mall: bool
     url: str
     thumbnail_url: str = ""
+    description: str = ""
+    specs: list[ProductSpecItem] = Field(default_factory=list)
     affiliate_url: str = ""
     poll_mode: str
     pack_quantity: float

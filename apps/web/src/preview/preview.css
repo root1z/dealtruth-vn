@@ -1429,6 +1429,102 @@ html[data-dt-surface="preview"] body::before {
   color: var(--dtp-ink-2);
 }
 
+/* Product Description & Specs inside Detail Drawer */
+.dtp-desc-box {
+  background: var(--dtp-subtle);
+  border: 2.5px solid var(--dtp-border);
+  border-radius: 14px;
+  padding: 13px 16px;
+  margin-bottom: 12px;
+}
+
+.dtp-desc-text {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--dtp-ink-2);
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+.dtp-desc-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dtp-inline-toggle {
+  margin-top: 8px;
+  border: 2px solid var(--dtp-border);
+  background: var(--dtp-surface);
+  color: var(--dtp-ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 9999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background-color 150ms ease-out;
+}
+
+.dtp-inline-toggle:hover {
+  background: var(--dtp-mustard);
+}
+
+.dtp-spec-list {
+  display: flex;
+  flex-direction: column;
+  border: 3px solid var(--dtp-border);
+  border-radius: 14px;
+  box-shadow: 4px 4px 0 #17140d;
+  background: var(--dtp-surface);
+  overflow: hidden;
+}
+
+.dtp-spec-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 38%) minmax(0, 1fr);
+  gap: 6px 14px;
+  padding: 10px 14px;
+  border-bottom: 2px solid var(--dtp-border);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.dtp-spec-row:last-child {
+  border-bottom: none;
+}
+
+.dtp-spec-label {
+  font-weight: 700;
+  color: var(--dtp-muted);
+}
+
+.dtp-spec-value {
+  font-weight: 500;
+  color: var(--dtp-ink);
+  word-break: break-word;
+}
+
+.dtp-desc-source {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--dtp-muted);
+}
+
+.dtp-desc-source a {
+  color: var(--dtp-info);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.dtp-desc-source a:hover {
+  text-decoration: underline;
+}
+
 /* Voucher Panel */
 .dtp-voucher-grid {
   display: grid;
@@ -1674,6 +1770,11 @@ html[data-dt-surface="preview"] body::before {
 
   .dtp-row-item.dtp-stack-mobile > div:last-child > div:first-child {
     text-align: left !important;
+  }
+
+  .dtp-spec-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
   }
 }
 

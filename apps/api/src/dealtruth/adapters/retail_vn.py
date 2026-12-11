@@ -11,7 +11,9 @@ from dealtruth.adapters.base import (
     AdapterFetchResult,
     AdapterSkuPayload,
     FetchStatus,
+    clean_product_description,
     is_waf_challenge,
+    normalize_product_specs,
 )
 from dealtruth.engine.models import ConditionalOffer, Platform, PriceObservation, SourceType
 from dealtruth.engine.voucher import detect_conditional_keywords
@@ -166,6 +168,8 @@ def parse_retail_html(
     original_price = 0
     stock_status = "in_stock"
     thumbnail_url = ""
+    description = ""
+    raw_specs: list[dict[str, str]] = []
 
     og_img = soup.find("meta", attrs={"property": "og:image"})
     if og_img and og_img.get("content"):
@@ -183,6 +187,29 @@ def parse_retail_html(
                 thumbnail_url = str(raw_img[0] or "").strip()
             elif isinstance(raw_img, str):
                 thumbnail_url = raw_img.strip()
+        if not description:
+            raw_desc = str(prod.get("description") or "").strip()
+            if raw_desc:
+                desc_text = BeautifulSoup(raw_desc, "html.parser").get_text(" ", strip=True)
+                description = clean_product_description(desc_text)
+        if not raw_specs:
+            raw_brand = prod.get("brand")
+            brand_name = ""
+            if isinstance(raw_brand, dict):
+                brand_name = str(raw_brand.get("name") or "").strip()
+            elif isinstance(raw_brand, str):
+                brand_name = raw_brand.strip()
+            if brand_name:
+                raw_specs.append({"label": "Thương hiệu", "value": brand_name})
+            ap_list = prod.get("additionalProperty")
+            if isinstance(ap_list, list):
+                for ap in ap_list:
+                    if not isinstance(ap, dict):
+                        continue
+                    ap_name = str(ap.get("name") or "").strip()
+                    ap_val = ap.get("value")
+                    if ap_name and ap_val is not None:
+                        raw_specs.append({"label": ap_name, "value": str(ap_val)})
         offers = prod.get("offers")
         offer_obj = offers[0] if isinstance(offers, list) and offers else offers
         if isinstance(offer_obj, dict):
@@ -196,6 +223,19 @@ def parse_retail_html(
                 stock_status = "out_of_stock"
         if selling_price > 0:
             break
+
+    if not description:
+        for meta_tag in (
+            soup.find("meta", attrs={"name": "description"}),
+            soup.find("meta", attrs={"property": "og:description"}),
+        ):
+            if meta_tag and meta_tag.get("content"):
+                candidate = clean_product_description(str(meta_tag.get("content") or ""))
+                if candidate:
+                    description = candidate
+                    break
+
+    specs = normalize_product_specs(raw_specs, max_items=16)
 
     # 2. Try Next.js __NEXT_DATA__
     if selling_price == 0:
@@ -272,6 +312,8 @@ def parse_retail_html(
         is_official_mall=True,
         url=url,
         thumbnail_url=thumbnail_url,
+        description=description,
+        specs=specs,
         observation=PriceObservation(
             valid_from=ts,
             original_price_vnd=original_price,

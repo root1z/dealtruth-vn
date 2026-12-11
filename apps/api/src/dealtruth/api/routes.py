@@ -32,7 +32,12 @@ from dealtruth.adapters.affiliate import (
     select_best_campaigns_by_platform,
 )
 from dealtruth.adapters.backfill import parse_backfill_csv, parse_backfill_records
-from dealtruth.adapters.base import AdapterFetchResult, FetchStatus
+from dealtruth.adapters.base import (
+    AdapterFetchResult,
+    FetchStatus,
+    clean_product_description,
+    normalize_product_specs,
+)
 from dealtruth.adapters.discovery import (
     LIVE_CROSS_RETAILER_GROUPS,
     LIVE_TIKI_QUERIES,
@@ -76,6 +81,7 @@ from dealtruth.api.schemas import (
     Opp04SeedResponse,
     PlatformCompareSummary,
     PlatformReadinessItem,
+    ProductSpecItem,
     SeedLiveRequest,
     SeedLiveResponse,
     SeriesPoint,
@@ -721,6 +727,8 @@ async def get_sku_analysis(
                 TrackedListing.is_official_mall,
                 TrackedListing.url,
                 TrackedListing.thumbnail_url,
+                TrackedListing.description,
+                TrackedListing.specs_json,
                 TrackedListing.poll_mode,
                 TrackedListing.canonical_product_id,
                 CanonicalProduct.slug.label("canonical_slug"),
@@ -745,6 +753,12 @@ async def get_sku_analysis(
         is_official_mall=row.is_official_mall,
         url=row.url,
         thumbnail_url=row.thumbnail_url or "",
+        description=row.description or "",
+        specs=[
+            ProductSpecItem(label=str(s["label"]), value=str(s["value"]))
+            for s in (row.specs_json or [])
+            if isinstance(s, dict) and s.get("label") and s.get("value")
+        ],
         affiliate_url=_decorate_affiliate_url(row.url, row.platform, pub_id, best_camps, "deepdive"),
         poll_mode=row.poll_mode,
         pack_quantity=row.pack_quantity,
@@ -1227,6 +1241,8 @@ async def _persist_fetched_sku(
         platform_item_id=chosen.platform_item_id,
         url=chosen.url,
         thumbnail_url=chosen.thumbnail_url,
+        description=chosen.description,
+        specs_json=chosen.specs,
         title=chosen.title,
         shop_id=chosen.shop_id,
         shop_name=chosen.shop_name,
@@ -1468,6 +1484,12 @@ async def poll_single_sku_now(
     clean_thumb = (chosen.thumbnail_url or "").strip()
     if clean_thumb.startswith(("http://", "https://")):
         listing_obj.thumbnail_url = clean_thumb[:1024]
+    clean_desc = clean_product_description(chosen.description)
+    if clean_desc and clean_desc != listing_obj.description:
+        listing_obj.description = clean_desc
+    clean_specs = normalize_product_specs(chosen.specs)
+    if clean_specs and clean_specs != (listing_obj.specs_json or []):
+        listing_obj.specs_json = clean_specs
     if chosen.title and (not listing_obj.title or listing_obj.title == listing_obj.platform_item_id):
         listing_obj.title = chosen.title
     if chosen.shop_name and not listing_obj.shop_name:

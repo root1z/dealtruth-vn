@@ -258,10 +258,21 @@ async def test_init_db_migrates_tracked_listing_thumbnail_and_upsert_validates(t
                 platform_item_id="cps-legacy",
                 url="https://cellphones.com.vn/legacy.html",
                 thumbnail_url="  https://cdn2.cellphones.com.vn/img/xm5.jpg  ",
+                description='  "Tai nghe chống ồn Sony WH-1000XM5 chính hãng pin 30 giờ."  ',
+                specs_json=[
+                    {"label": "Thương hiệu:", "value": "Sony"},
+                    {"label": "Pin", "value": "N/A"},
+                    {"label": "Thời lượng pin", "value": "30 giờ"},
+                ],
             )
             listing_obj = await session.get(TrackedListing, listing_id)
             assert listing_obj is not None
             assert listing_obj.thumbnail_url == "https://cdn2.cellphones.com.vn/img/xm5.jpg"
+            assert listing_obj.description == "Tai nghe chống ồn Sony WH-1000XM5 chính hãng pin 30 giờ."
+            assert listing_obj.specs_json == [
+                {"label": "Thương hiệu", "value": "Sony"},
+                {"label": "Thời lượng pin", "value": "30 giờ"},
+            ]
 
             _, _ = await upsert_listing_and_sku(
                 session,
@@ -269,6 +280,8 @@ async def test_init_db_migrates_tracked_listing_thumbnail_and_upsert_validates(t
                 platform_item_id="tiki-bad-thumb",
                 url="https://tiki.vn/item-p123.html",
                 thumbnail_url="javascript:alert(1)",
+                description="...",
+                specs_json=[{"label": "Empty", "value": "--"}],
             )
             bad_listing_id, _ = await upsert_listing_and_sku(
                 session,
@@ -279,5 +292,7 @@ async def test_init_db_migrates_tracked_listing_thumbnail_and_upsert_validates(t
             bad_obj = await session.get(TrackedListing, bad_listing_id)
             assert bad_obj is not None
             assert bad_obj.thumbnail_url == ""
+            assert bad_obj.description == ""
+            assert bad_obj.specs_json == []
     finally:
         await engine.dispose()

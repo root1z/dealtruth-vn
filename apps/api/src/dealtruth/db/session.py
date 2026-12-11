@@ -50,7 +50,7 @@ def _ensure_affiliate_click_columns(sync_conn) -> None:
 
 
 def _ensure_tracked_listing_columns(sync_conn) -> None:
-    """Idempotently add thumbnail_url column to existing tracked_listings tables."""
+    """Idempotently add additive metadata columns to existing tracked_listings tables."""
     insp = inspect(sync_conn)
     if "tracked_listings" not in insp.get_table_names():
         return
@@ -59,6 +59,19 @@ def _ensure_tracked_listing_columns(sync_conn) -> None:
         sync_conn.execute(
             text("ALTER TABLE tracked_listings ADD COLUMN thumbnail_url VARCHAR(1024) NOT NULL DEFAULT ''")
         )
+    if "description" not in cols:
+        sync_conn.execute(
+            text("ALTER TABLE tracked_listings ADD COLUMN description TEXT NOT NULL DEFAULT ''")
+        )
+    if "specs_json" not in cols:
+        if sync_conn.dialect.name == "postgresql":
+            sync_conn.execute(
+                text("ALTER TABLE tracked_listings ADD COLUMN specs_json JSONB NOT NULL DEFAULT '[]'::jsonb")
+            )
+        else:
+            sync_conn.execute(
+                text("ALTER TABLE tracked_listings ADD COLUMN specs_json JSON NOT NULL DEFAULT '[]'")
+            )
 
 
 async def init_db(engine: AsyncEngine) -> None:

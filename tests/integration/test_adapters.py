@@ -205,3 +205,116 @@ def test_tiki_skips_zero_price_variants():
 
     all_zero = parse_tiki_product_json({"id": 124, "name": "Zero", "price": 0}, now_ts=now)
     assert all_zero.status == FetchStatus.PARSE_ERROR
+
+
+def test_tiki_extracts_highlight_cleans_boilerplate_and_normalizes_specs():
+    now = datetime(2026, 12, 12, 0, 0, tzinfo=UTC)
+    payload = {
+        "id": 181772131,
+        "name": "Tai Nghe Sony WH-1000XM5",
+        "price": 5_990_000,
+        "list_price": 7_990_000,
+        "short_description": "...",
+        "highlight": {
+            "title": "Đặc điểm nổi bật",
+            "items": [
+                "Chống ồn chủ động đa micro.",
+                "Pin lên đến 30 giờ.",
+            ],
+        },
+        "description": (
+            "<p>Âm thanh Hi-Res Audio sắc nét.</p>"
+            "<p>Giá sản phẩm trên Tiki đã bao gồm thuế theo luật hiện hành. "
+            "Bên cạnh đó, có thể phát sinh phí vận chuyển.</p>"
+        ),
+        "brand": {"id": 1, "name": "Sony"},
+        "specifications": [
+            {
+                "name": "Content",
+                "attributes": [
+                    {"code": "brand", "name": "Thương hiệu:", "value": "Sony"},
+                    {"code": "origin", "name": "Xuất xứ", "value": "Malaysia"},
+                    {"code": "empty_spec", "name": "Cổng sạc", "value": "N/A"},
+                ],
+            },
+            {
+                "name": "Warranty",
+                "attributes": [
+                    {"code": "warranty_time", "name": "Thời gian bảo hành", "value": "<p>12 Tháng</p>"},
+                ],
+            },
+        ],
+    }
+    res = parse_tiki_product_json(payload, now_ts=now)
+    assert res.status == FetchStatus.OK
+    sku = res.skus[0]
+    assert "• Chống ồn chủ động đa micro." in sku.description
+    assert "Hi-Res Audio" in sku.description
+    assert "bao gồm thuế" not in sku.description
+    assert sku.specs == [
+        {"label": "Thương hiệu", "value": "Sony"},
+        {"label": "Xuất xứ", "value": "Malaysia"},
+        {"label": "Thời gian bảo hành", "value": "12 Tháng"},
+    ]
+
+    # When body only has boilerplate and short_description is '...', highlight bullets still surface
+    payload_bullets_only = {
+        "id": 181772132,
+        "name": "Loa Bluetooth",
+        "price": 990_000,
+        "short_description": "...",
+        "highlight": {"items": ["Âm bass uy lực chuẩn chống nước IP67."]},
+        "description": "<p>Giá sản phẩm trên Tiki đã bao gồm thuế theo luật hiện hành...</p>",
+    }
+    res2 = parse_tiki_product_json(payload_bullets_only, now_ts=now)
+    assert res2.status == FetchStatus.OK
+    assert res2.skus[0].description == "• Âm bass uy lực chuẩn chống nước IP67."
+
+
+def test_retail_html_extracts_description_meta_fallback_and_non_empty_specs():
+    now = datetime(2026, 12, 12, 0, 0, tzinfo=UTC)
+    html_jsonld = """
+    <html>
+      <head>
+        <script type="application/ld+json">
+          {
+            "@type": "Product",
+            "name": "Apple AirPods 5",
+            "description": "\\"Mua Apple AirPods 5 chính hãng chip H2, ANC, IP57, pin 20 giờ.\\"",
+            "brand": {"@type": "Brand", "name": "Apple"},
+            "additionalProperty": [
+              {"name": "Bluetooth", "value": ""},
+              {"name": "Thời lượng pin", "value": "20 giờ"},
+              {"name": "Chipset", "value": "Chip H2"}
+            ],
+            "offers": {"price": "4290000", "highPrice": "4790000"}
+          }
+        </script>
+      </head>
+      <body><h1>Apple AirPods 5</h1></body>
+    </html>
+    """
+    res = parse_retail_html(Platform.FPTSHOP, html_jsonld, "https://fptshop.com.vn/airpods-5", "airpods-5", now_ts=now)
+    assert res.status == FetchStatus.OK
+    assert res.skus[0].description == "Mua Apple AirPods 5 chính hãng chip H2, ANC, IP57, pin 20 giờ."
+    assert res.skus[0].specs == [
+        {"label": "Thương hiệu", "value": "Apple"},
+        {"label": "Thời lượng pin", "value": "20 giờ"},
+        {"label": "Chipset", "value": "Chip H2"},
+    ]
+
+    html_meta = """
+    <html>
+      <head>
+        <meta name="description" content="Tai nghe Bluetooth Apple AirPods 5 thiết kế Open-Ear nhẹ tai." />
+      </head>
+      <body>
+        <h1>AirPods 5</h1>
+        <div class="box-price-present">4.290.000đ</div>
+      </body>
+    </html>
+    """
+    res_meta = parse_retail_html(Platform.TGDD, html_meta, "https://www.thegioididong.com/tai-nghe/airpods-5", "ap5", now_ts=now)
+    assert res_meta.status == FetchStatus.OK
+    assert res_meta.skus[0].description == "Tai nghe Bluetooth Apple AirPods 5 thiết kế Open-Ear nhẹ tai."
+    assert res_meta.skus[0].specs == []

@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dealtruth.adapters.base import clean_product_description, normalize_product_specs
 from dealtruth.db.schema import (
     AffiliateCampaign,
     AffiliateClick,
@@ -89,6 +90,8 @@ async def upsert_listing_and_sku(
     platform_item_id: str,
     url: str,
     thumbnail_url: str = "",
+    description: str = "",
+    specs_json: list[dict[str, str]] | None = None,
     title: str = "",
     shop_id: str = "",
     shop_name: str = "",
@@ -105,6 +108,8 @@ async def upsert_listing_and_sku(
 ) -> tuple[int, int]:
     raw_thumb = (thumbnail_url or "").strip()
     clean_thumb = raw_thumb[:1024] if raw_thumb.startswith(("http://", "https://")) else ""
+    clean_desc = clean_product_description(description)
+    clean_specs = normalize_product_specs(specs_json)
     listing_row = (
         await session.execute(
             select(TrackedListing.id)
@@ -126,6 +131,8 @@ async def upsert_listing_and_sku(
             title=title or platform_item_id,
             url=url,
             thumbnail_url=clean_thumb,
+            description=clean_desc,
+            specs_json=clean_specs,
             poll_mode=poll_mode or "extension_only",
         )
         session.add(listing)
@@ -139,6 +146,10 @@ async def upsert_listing_and_sku(
                 listing_obj.url = url
             if clean_thumb and clean_thumb != listing_obj.thumbnail_url:
                 listing_obj.thumbnail_url = clean_thumb
+            if clean_desc and clean_desc != listing_obj.description:
+                listing_obj.description = clean_desc
+            if clean_specs and clean_specs != (listing_obj.specs_json or []):
+                listing_obj.specs_json = clean_specs
             if title and (not listing_obj.title or listing_obj.title == listing_obj.platform_item_id):
                 listing_obj.title = title
             if shop_name and not listing_obj.shop_name:

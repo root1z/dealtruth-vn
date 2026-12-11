@@ -1043,6 +1043,37 @@ def render_public_deal_detail_html(
     )
 
     meta_line = plat_str if shop_str.lower() == plat_str.lower() else f"{plat_str} • {shop_str}"
+    product_desc = str(info.get("description") or "").strip()
+    product_specs = [
+        s
+        for s in (info.get("specs") or [])
+        if isinstance(s, dict) and str(s.get("label") or "").strip() and str(s.get("value") or "").strip()
+    ][:10]
+    product_info_html = ""
+    if product_desc or product_specs:
+        desc_block = ""
+        if product_desc:
+            desc_paras = "".join(
+                f"<p style='margin:0 0 6px;font-size:14px;color:var(--ink-secondary)'>{html.escape(line)}</p>"
+                for line in (ln.strip() for ln in product_desc.splitlines())
+                if line
+            )
+            desc_block = f"<div>{desc_paras}</div>"
+        specs_block = ""
+        if product_specs:
+            spec_rows = "".join(
+                f"<tr><th style='width:38%;color:var(--ink-secondary)'>{html.escape(str(s['label']))}</th>"
+                f"<td>{html.escape(str(s['value']))}</td></tr>"
+                for s in product_specs
+            )
+            specs_block = f"<div style='overflow-x:auto;margin-top:10px'><table><tbody>{spec_rows}</tbody></table></div>"
+        product_info_html = (
+            "<section class='card' style='margin-top:20px'>"
+            "<h2 style='font-size:20px;margin-bottom:10px'>Mô Tả &amp; Thông Số Sản Phẩm</h2>"
+            f"{desc_block}{specs_block}"
+            "</section>"
+        )
+
     price_svg = _build_deal_price_svg(
         orig_p=orig_p,
         sell_p=sell_p,
@@ -1116,6 +1147,8 @@ def render_public_deal_detail_html(
         {f"<div style='margin-top:14px;display:flex;gap:8px;flex-wrap:wrap'>{opp05_links_html}</div>" if opp05_links_html else ""}
       </section>
     </div>
+
+    {product_info_html}
 
     {cross_html}
 

@@ -132,6 +132,8 @@ async def poll_worker_listings_once(session_factory: async_sessionmaker[AsyncSes
                             platform_item_id=sku_payload.platform_item_id,
                             url=sku_payload.url,
                             thumbnail_url=sku_payload.thumbnail_url,
+                            description=sku_payload.description,
+                            specs_json=sku_payload.specs,
                             title=sku_payload.title,
                             shop_id=sku_payload.shop_id,
                             shop_name=sku_payload.shop_name,

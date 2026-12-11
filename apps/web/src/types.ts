@@ -112,6 +112,11 @@ export interface DealAnalysis {
   };
 }
 
+export interface ProductSpecItem {
+  label: string;
+  value: string;
+}
+
 export interface SkuDeepDive {
   sku_info: {
     sku_id: number;
@@ -124,6 +129,8 @@ export interface SkuDeepDive {
     is_official_mall: boolean;
     url: string;
     thumbnail_url?: string;
+    description?: string;
+    specs?: ProductSpecItem[];
     affiliate_url?: string;
     poll_mode: string;
     pack_quantity: number;

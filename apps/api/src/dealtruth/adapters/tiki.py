@@ -3,12 +3,15 @@
 from datetime import UTC, datetime
 
 import httpx
+from bs4 import BeautifulSoup
 
 from dealtruth.adapters.base import (
     AdapterFetchResult,
     AdapterSkuPayload,
     FetchStatus,
+    clean_product_description,
     is_waf_challenge,
+    normalize_product_specs,
 )
 from dealtruth.engine.models import (
     Platform,
@@ -66,6 +69,59 @@ def _extract_tiki_gifts(payload: dict) -> list[str]:
     return gifts
 
 
+def _extract_tiki_description(payload: dict) -> str:
+    bullets: list[str] = []
+    hl = payload.get("highlight")
+    if isinstance(hl, dict) and isinstance(hl.get("items"), list):
+        for raw_item in hl["items"]:
+            if not isinstance(raw_item, str):
+                continue
+            item_txt = clean_product_description(
+                BeautifulSoup(raw_item, "html.parser").get_text(" ", strip=True),
+                max_len=240,
+            )
+            if item_txt:
+                bullets.append(item_txt)
+            if len(bullets) >= 6:
+                break
+
+    raw_html_desc = str(payload.get("description") or "")
+    body_text = ""
+    if raw_html_desc.strip():
+        body_text = clean_product_description(
+            BeautifulSoup(raw_html_desc, "html.parser").get_text("\n", strip=True),
+            max_len=1400,
+        )
+    if not body_text:
+        body_text = clean_product_description(str(payload.get("short_description") or ""), max_len=1400)
+
+    if bullets and body_text:
+        combined = "\n".join(f"• {b}" for b in bullets) + "\n\n" + body_text
+        return clean_product_description(combined, max_len=1600)
+    if bullets:
+        return clean_product_description("\n".join(f"• {b}" for b in bullets), max_len=1600)
+    return body_text
+
+
+def _extract_tiki_specs(payload: dict) -> list[dict[str, str]]:
+    raw_specs: list[dict] = []
+    brand = payload.get("brand")
+    if isinstance(brand, dict) and brand.get("name"):
+        raw_specs.append({"label": "Thương hiệu", "value": str(brand["name"])})
+    elif isinstance(brand, str) and brand.strip():
+        raw_specs.append({"label": "Thương hiệu", "value": brand.strip()})
+
+    for grp in payload.get("specifications", []) or []:
+        if not isinstance(grp, dict):
+            continue
+        for attr in grp.get("attributes", []) or []:
+            if not isinstance(attr, dict):
+                continue
+            raw_specs.append({"label": attr.get("name") or "", "value": attr.get("value") or ""})
+
+    return normalize_product_specs(raw_specs, max_items=16)
+
+
 def parse_tiki_product_json(
     payload: dict, url: str = "", now_ts: datetime | None = None
 ) -> AdapterFetchResult:
@@ -86,6 +142,8 @@ def parse_tiki_product_json(
     item_url = url or f"https://tiki.vn/{payload.get('url_path') or f'p{item_id}.html'}"
     vouchers = _extract_tiki_vouchers(payload)
     gifts = _extract_tiki_gifts(payload)
+    description = _extract_tiki_description(payload)
+    specs = _extract_tiki_specs(payload)
     root_inv = str(payload.get("inventory_status") or "available")
 
     variants = payload.get("configurable_products") or []
@@ -119,6 +177,8 @@ def parse_tiki_product_json(
                     is_official_mall=is_mall,
                     url=item_url,
                     thumbnail_url=var_thumb,
+                    description=description,
+                    specs=specs,
                     attributes_json=opt_map,
                     observation=PriceObservation(
                         valid_from=ts,
@@ -150,6 +210,8 @@ def parse_tiki_product_json(
                     is_official_mall=is_mall,
                     url=item_url,
                     thumbnail_url=root_thumb,
+                    description=description,
+                    specs=specs,
                     observation=PriceObservation(
                         valid_from=ts,
                         original_price_vnd=max(orig, sell),

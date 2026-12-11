@@ -62,6 +62,8 @@ class TrackedListing(Base):
     title: Mapped[str] = mapped_column(String(512), nullable=False, default="")
     url: Mapped[str] = mapped_column(String(1024), nullable=False)
     thumbnail_url: Mapped[str] = mapped_column(String(1024), nullable=False, default="")
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    specs_json: Mapped[list] = mapped_column(JSONType, nullable=False, default=list)
     poll_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="extension_only")
     last_polled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)

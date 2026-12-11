@@ -220,6 +220,30 @@ def test_ssr_pages_retail_polish_and_day_counts():
     assert "0.0/7" not in deal_html
     assert "Sổ Deal" not in deal_html
     assert "Không phát hiện bẫy bơm giá ảo" not in deal_html
+    assert "Mô Tả &amp; Thông Số Sản Phẩm" not in deal_html
+
+    deal_with_desc_html = render_public_deal_detail_html(
+        base_url="https://dealtruth.vn",
+        sku_detail={
+            "sku_info": {
+                "sku_id": 50,
+                "title": "Loa Bluetooth JBL Go 4",
+                "platform": "cellphones",
+                "shop_name": "CellphoneS Tech",
+                "url": "https://cellphones.com.vn/loa-jbl-go-4.html",
+                "description": "Loa <script>alert(1)</script> JBL Go 4 pin 7 giờ chống nước IP67.",
+                "specs": [{"label": "Thương hiệu", "value": "JBL <Pro>"}],
+            },
+            "analysis": None,
+            "cross_shop_quotes": [],
+        },
+        opp05_offers=[],
+        telegram_channel="@affconsole",
+    )
+    assert "Mô Tả &amp; Thông Số Sản Phẩm" in deal_with_desc_html
+    assert "<script>alert(1)</script>" not in deal_with_desc_html
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in deal_with_desc_html
+    assert "JBL &lt;Pro&gt;" in deal_with_desc_html
 
     policy_html = render_public_policy_html(
         base_url="https://dealtruth.vn",
