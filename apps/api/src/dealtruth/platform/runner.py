@@ -7,7 +7,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 import httpx
 from pydantic import ValidationError
@@ -32,18 +32,21 @@ from dealtruth.db.repository import (
 from dealtruth.db.schema import CrawlRun, TrackedListing
 from dealtruth.engine.detector import evaluate_sku_deal
 from dealtruth.engine.models import Platform
+from dealtruth.platform.bronze_archiver import BronzeSnapshotArchiver
 from dealtruth.platform.circuit_breaker import DomainCircuitBreaker
 from dealtruth.platform.contracts import (
     CrawlSnapshotContract,
     adapter_sku_to_contract,
     classify_contract_error,
 )
+from dealtruth.platform.drift_detector import record_parse_metrics
 from dealtruth.platform.queue import ClaimedJob, JobQueueBackend
 from dealtruth.platform.rate_limiter import AsyncDomainRateLimiter
 
 _WAF_HANDOFF_FAILURES = 2
 _RETAIL_WORKER_PLATFORMS = frozenset({Platform.TGDD, Platform.CELLPHONES, Platform.FPTSHOP})
 _HTTP_FETCH_JOB_TYPES: tuple[str, ...] = ("sku_refresh", "catalog_sitemap", "catalog_search")
+_UNSET: Any = object()
 
 
 class ParseMetricHook(Protocol):
@@ -103,7 +106,8 @@ class AsyncCrawlRunner:
         extractor_version: str = "v1",
         job_types: Sequence[str] | None = _HTTP_FETCH_JOB_TYPES,
         on_snapshot: Callable[[CrawlSnapshotContract], None] | None = None,
-        on_parse_metric: ParseMetricHook | None = None,
+        on_parse_metric: ParseMetricHook | None = _UNSET,
+        bronze_archiver: BronzeSnapshotArchiver | None = None,
     ) -> None:
         self.session_factory = session_factory
         self.queue = queue
@@ -116,7 +120,8 @@ class AsyncCrawlRunner:
         self.extractor_version = extractor_version
         self.job_types = tuple(job_types) if job_types is not None else None
         self.on_snapshot = on_snapshot
-        self.on_parse_metric = on_parse_metric
+        self.on_parse_metric = record_parse_metrics if on_parse_metric is _UNSET else on_parse_metric
+        self.bronze_archiver = bronze_archiver
 
     async def __aenter__(self) -> "AsyncCrawlRunner":
         return self
@@ -535,11 +540,15 @@ class AsyncCrawlRunner:
             )
             await session.commit()
 
-        if self.on_snapshot is not None:
-            for contract in emitted_contracts:
+        for contract in emitted_contracts:
+            if self.bronze_archiver is not None:
+                self.bronze_archiver.append(contract)
+            if self.on_snapshot is not None:
                 res = self.on_snapshot(contract)
                 if inspect.isawaitable(res):
                     await res
+        if self.bronze_archiver is not None:
+            self.bronze_archiver.flush()
 
         return {
             "claimed": len(claimed_jobs),

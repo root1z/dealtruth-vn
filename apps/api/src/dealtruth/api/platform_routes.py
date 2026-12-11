@@ -1,14 +1,16 @@
-"""Platform operational API routes for health, HITL entity review, and circuit control."""
+"""Platform operational API routes for health, HITL entity review, circuit control, and compaction."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealtruth.api.routes import get_db_session, require_ingest_token
+from dealtruth.config import get_settings
 from dealtruth.db.repository import _ensure_utc, normalize_domain_host
 from dealtruth.db.schema import (
     CanonicalProduct,
@@ -18,8 +20,11 @@ from dealtruth.db.schema import (
     ParserHealthMetric,
     TrackedListing,
 )
+from dealtruth.platform.bronze_archiver import BronzeSnapshotArchiver
 from dealtruth.platform.circuit_breaker import DomainCircuitBreaker
+from dealtruth.platform.drift_detector import evaluate_parser_drift
 from dealtruth.platform.entity_resolution import apply_match_decision
+from dealtruth.vn_sale_calendar import to_vn_time
 
 platform_router = APIRouter(
     prefix="/api/v1/platform",
@@ -33,6 +38,16 @@ class EntityMatchDecisionRequest(BaseModel):
     reviewed_by: str = Field(default="ops", min_length=1, max_length=64)
 
 
+class CompactionRunRequest(BaseModel):
+    platform: str | None = Field(default=None, min_length=1, max_length=32)
+    dt: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    before_dt: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _resolve_lake_root(request: Request) -> str:
+    return getattr(request.app.state, "lake_root_dir", None) or get_settings().lake_root_dir
+
+
 def _iso_or_none(dt: datetime | None) -> str | None:
     if dt is None:
         return None
@@ -41,6 +56,7 @@ def _iso_or_none(dt: datetime | None) -> str | None:
 
 @platform_router.get("/health")
 async def get_platform_health(
+    request: Request,
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> dict[str, Any]:
     """Return queue backlog counts, domain circuit states, 24h parser health, and drift alerts."""
@@ -108,22 +124,6 @@ async def get_platform_health(
     ).all()
 
     parser_health_24h: list[dict[str, Any]] = []
-    drift_alerts: list[dict[str, Any]] = []
-
-    for c in circuits:
-        if c["state"] == "open":
-            drift_alerts.append(
-                {
-                    "alert_kind": "CIRCUIT_OPEN",
-                    "platform": c["platform"],
-                    "severity": "warning",
-                    "metric_value": float(c["consecutive_waf"]),
-                    "threshold": 3.0,
-                    "sample_size": int(c["window_requests"]),
-                    "message": f"Circuit open for {c['domain_host']} (trip_count={c['trip_count']})",
-                }
-            )
-
     for row in metric_rows:
         total = int(row.requests_total or 0)
         parse_err = int(row.parse_error_count or 0)
@@ -148,24 +148,13 @@ async def get_platform_health(
                 "latency_max_ms": int(row.latency_max_ms or 0),
             }
         )
-        if total >= 10 and (parse_error_rate >= 0.15 or zero_price_rate >= 0.10):
-            metric_val = max(parse_error_rate, zero_price_rate)
-            threshold = 0.10 if zero_price_rate >= 0.10 else 0.15
-            drift_alerts.append(
-                {
-                    "alert_kind": "PARSER_DRIFT_CRITICAL",
-                    "platform": row.platform,
-                    "severity": "critical",
-                    "metric_value": metric_val,
-                    "threshold": threshold,
-                    "sample_size": total,
-                    "message": (
-                        f"Parser drift on {row.platform}: "
-                        f"parse_error_rate={parse_error_rate:.2%}, zero_price_rate={zero_price_rate:.2%}"
-                    ),
-                }
-            )
 
+    alerts = await evaluate_parser_drift(
+        session,
+        now_utc=now_utc,
+        lake_root=_resolve_lake_root(request),
+    )
+    drift_alerts = [alert.model_dump() for alert in alerts]
     overall_status = "degraded" if drift_alerts else "ok"
     return {
         "status": overall_status,
@@ -283,4 +272,63 @@ async def reset_domain_circuit(
         "domain_host": normalize_domain_host(domain_host),
         "state": "half_open",
         "reset": True,
+    }
+
+
+@platform_router.post("/compaction/run")
+async def run_bronze_compaction(
+    request: Request,
+    payload: CompactionRunRequest | None = Body(default=None),
+) -> dict[str, Any]:
+    """Trigger atomic Bronze Parquet compaction for a target partition or all closed VN dates."""
+    archiver = BronzeSnapshotArchiver(_resolve_lake_root(request))
+    today_vn = to_vn_time(datetime.now(UTC)).date().isoformat()
+    req = payload or CompactionRunRequest()
+
+    try:
+        if req.platform and req.dt:
+            summaries = [
+                await asyncio.to_thread(archiver.compact_partition_date, req.platform, req.dt)
+            ]
+        elif req.dt:
+            target_dt = req.dt
+            summaries = []
+            if archiver.snapshots_root.exists():
+                for plat_dir in sorted(archiver.snapshots_root.glob("platform=*")):
+                    if plat_dir.is_dir():
+                        plat = plat_dir.name.removeprefix("platform=")
+                        if (plat_dir / f"dt={target_dt}").is_dir():
+                            summaries.append(
+                                await asyncio.to_thread(archiver.compact_partition_date, plat, target_dt)
+                            )
+        elif req.platform:
+            clean_plat = req.platform.strip()
+            if not clean_plat or "/" in clean_plat or "\\" in clean_plat or ".." in clean_plat:
+                raise ValueError(f"Invalid platform partition key: '{req.platform}'")
+            cutoff = req.before_dt or today_vn
+            plat_dir = archiver.snapshots_root / f"platform={clean_plat}"
+            summaries = []
+            if plat_dir.is_dir():
+                for dt_dir in sorted(plat_dir.glob("dt=*")):
+                    if not dt_dir.is_dir():
+                        continue
+                    dt_str = dt_dir.name.removeprefix("dt=")
+                    if dt_str < cutoff and (
+                        any(dt_dir.glob("part-*.parquet")) or any(dt_dir.glob("*.tmp"))
+                    ):
+                        summaries.append(
+                            await asyncio.to_thread(archiver.compact_partition_date, clean_plat, dt_str)
+                        )
+        else:
+            cutoff = req.before_dt or today_vn
+            summaries = await asyncio.to_thread(archiver.compact_pending_dates, cutoff)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    return {
+        "partitions_compacted": len(summaries),
+        "rows_in": sum(item["rows_in"] for item in summaries),
+        "rows_out": sum(item["rows_out"] for item in summaries),
+        "parts_removed": sum(item["parts_removed"] for item in summaries),
+        "results": summaries,
     }

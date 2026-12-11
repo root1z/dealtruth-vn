@@ -50,7 +50,14 @@ from dealtruth.notifier.telegram import (
     send_telegram_photo,
     should_trigger_instant_alert,
 )
+from dealtruth.platform.bronze_archiver import BronzeSnapshotArchiver
 from dealtruth.platform.circuit_breaker import DomainCircuitBreaker
+from dealtruth.platform.drift_detector import (
+    ParserDriftAlert,
+    dispatch_ops_alerts,
+    evaluate_parser_drift,
+    record_parse_metrics,
+)
 from dealtruth.platform.frontier import enqueue_due_listings
 from dealtruth.platform.queue import PostgresCrawlQueue
 from dealtruth.platform.rate_limiter import AsyncDomainRateLimiter
@@ -378,9 +385,16 @@ async def _crawl_runner_batch_job(
     session_factory: async_sessionmaker[AsyncSession],
     rate_limiter: AsyncDomainRateLimiter | None = None,
     settings: Settings | None = None,
+    archiver: BronzeSnapshotArchiver | None = None,
 ) -> dict[str, int]:
     cfg = settings or get_settings()
     limiter = rate_limiter or AsyncDomainRateLimiter()
+    owns_archiver = archiver is None
+    bronze = archiver or BronzeSnapshotArchiver(
+        cfg.lake_root_dir,
+        flush_rows=cfg.bronze_flush_rows,
+        flush_interval_sec=cfg.bronze_flush_interval_sec,
+    )
     try:
         async with AsyncCrawlRunner(
             session_factory=session_factory,
@@ -389,6 +403,8 @@ async def _crawl_runner_batch_job(
             circuit_breaker=DomainCircuitBreaker(),
             global_max_concurrency=cfg.worker_global_max_concurrency,
             lease_sec=cfg.crawl_job_lease_sec,
+            on_snapshot=bronze.append,
+            on_parse_metric=record_parse_metrics,
         ) as runner:
             stats = await runner.run_batch_once(
                 worker_id="scheduler-worker-1",
@@ -400,6 +416,62 @@ async def _crawl_runner_batch_job(
     except Exception:  # noqa: BLE001
         logger.exception("Crawl runner batch job failed")
         return {"claimed": 0, "ok": 0, "waf": 0, "errors": 0, "snapshots": 0}
+    finally:
+        with contextlib.suppress(Exception):
+            bronze.flush(force=owns_archiver)
+
+
+async def _bronze_daily_compaction_job(
+    archiver: BronzeSnapshotArchiver,
+    settings: Settings | None = None,
+) -> list[dict[str, int]]:
+    cfg = settings or get_settings()
+    today_vn = to_vn_time(datetime.now(UTC)).date().isoformat()
+    try:
+        archiver.flush(force=True)
+        summaries = await asyncio.to_thread(archiver.compact_pending_dates, today_vn)
+        if summaries:
+            logger.info("Bronze daily compaction completed: %s", summaries)
+        return summaries
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Bronze daily compaction failed")
+        await dispatch_ops_alerts(
+            [
+                ParserDriftAlert(
+                    alert_kind="COMPACTION_ERROR",
+                    platform="system",
+                    severity="critical",
+                    metric_value=1.0,
+                    threshold=0.0,
+                    sample_size=1,
+                    message=f"Bronze compaction failed before {today_vn}: {exc}",
+                )
+            ],
+            cfg,
+            cooldown_minutes=60,
+        )
+        return []
+
+
+async def _parser_drift_check_job(
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings | None = None,
+) -> int:
+    cfg = settings or get_settings()
+    now_utc = datetime.now(UTC)
+    try:
+        async with session_factory() as session:
+            alerts = await evaluate_parser_drift(
+                session,
+                now_utc=now_utc,
+                lake_root=cfg.lake_root_dir,
+            )
+        if not alerts:
+            return 0
+        return await dispatch_ops_alerts(alerts, cfg, cooldown_minutes=60, now_utc=now_utc)
+    except Exception:  # noqa: BLE001
+        logger.exception("Parser drift check job failed")
+        return 0
 
 
 async def _lease_reaper_job(session_factory: async_sessionmaker[AsyncSession]) -> dict[str, int]:
@@ -422,11 +494,17 @@ def configure_scheduler(
     settings: Settings,
     *,
     now_vn: datetime | None = None,
+    archiver: BronzeSnapshotArchiver | None = None,
 ) -> AsyncIOScheduler:
     """Build and configure all worker jobs with resilient misfire_grace_time settings."""
     start_ts = now_vn or datetime.now(VN_TZ)
     scheduler = AsyncIOScheduler(timezone=VN_TZ)
     rate_limiter = AsyncDomainRateLimiter()
+    bronze_archiver = archiver or BronzeSnapshotArchiver(
+        settings.lake_root_dir,
+        flush_rows=settings.bronze_flush_rows,
+        flush_interval_sec=settings.bronze_flush_interval_sec,
+    )
 
     scheduler.add_job(
         poll_worker_listings_once,
@@ -454,7 +532,7 @@ def configure_scheduler(
     scheduler.add_job(
         _crawl_runner_batch_job,
         trigger=IntervalTrigger(minutes=1),
-        args=[session_factory, rate_limiter, settings],
+        args=[session_factory, rate_limiter, settings, bronze_archiver],
         id="crawl_runner_batch",
         misfire_grace_time=1800,
         replace_existing=True,
@@ -467,6 +545,28 @@ def configure_scheduler(
         trigger=IntervalTrigger(minutes=2),
         args=[session_factory],
         id="lease_reaper",
+        misfire_grace_time=1800,
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+
+    scheduler.add_job(
+        _bronze_daily_compaction_job,
+        trigger=CronTrigger(hour=3, minute=15, timezone=VN_TZ),
+        args=[bronze_archiver, settings],
+        id="bronze_daily_compaction",
+        misfire_grace_time=1800,
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+
+    scheduler.add_job(
+        _parser_drift_check_job,
+        trigger=IntervalTrigger(minutes=15),
+        args=[session_factory, settings],
+        id="parser_drift_check",
         misfire_grace_time=1800,
         replace_existing=True,
         max_instances=1,
@@ -543,8 +643,13 @@ async def run_scheduler_forever() -> None:
     engine = create_db_engine(settings.database_url)
     await init_db(engine)
     session_factory = create_session_factory(engine)
+    archiver = BronzeSnapshotArchiver(
+        settings.lake_root_dir,
+        flush_rows=settings.bronze_flush_rows,
+        flush_interval_sec=settings.bronze_flush_interval_sec,
+    )
 
-    scheduler = configure_scheduler(session_factory, settings)
+    scheduler = configure_scheduler(session_factory, settings, archiver=archiver)
 
     if settings.accesstrade_api_key.strip():
         async with session_factory() as s:
@@ -579,6 +684,10 @@ async def run_scheduler_forever() -> None:
             with contextlib.suppress(asyncio.CancelledError):
                 await bot_task
         scheduler.shutdown(wait=False)
+        try:
+            archiver.flush(force=True)
+        except Exception:  # noqa: BLE001
+            logger.exception("Failed to flush BronzeSnapshotArchiver on shutdown")
         await engine.dispose()
 
 

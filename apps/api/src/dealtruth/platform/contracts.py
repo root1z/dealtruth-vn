@@ -1,16 +1,20 @@
 """Unified crawl snapshot contract, SHA-256 event ID, and boundary validators."""
 
+from __future__ import annotations
+
 import hashlib
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from dealtruth.adapters.base import AdapterSkuPayload
 from dealtruth.adapters.discovery import parse_product_url
-from dealtruth.api.schemas import SnapshotIngestRequest
 from dealtruth.db.repository import _ensure_utc
 from dealtruth.engine.models import ConditionalOffer, Platform, SourceType, VoucherItem
+
+if TYPE_CHECKING:
+    from dealtruth.api.schemas import SnapshotIngestRequest
 
 _DEFAULT_SOURCE_CONFIDENCE: dict[SourceType, float] = {
     SourceType.WORKER_API: 1.00,
@@ -122,7 +126,7 @@ class CrawlSnapshotContract(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def _validate_url_and_platform(self) -> "CrawlSnapshotContract":
+    def _validate_url_and_platform(self) -> CrawlSnapshotContract:
         parsed = parse_product_url(self.url)
         if parsed.platform != self.platform:
             raise ValueError(
