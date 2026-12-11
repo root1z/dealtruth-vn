@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import threading
 import time
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -18,6 +21,8 @@ import pyarrow.parquet as pq
 from dealtruth.db.repository import _ensure_utc
 from dealtruth.platform.contracts import _FORBIDDEN_METADATA_KEYS, CrawlSnapshotContract
 from dealtruth.vn_sale_calendar import to_vn_time
+
+_STALE_PART_TMP_AGE_SEC = 600.0
 
 _BRONZE_ARROW_SCHEMA = pa.schema(
     [
@@ -116,6 +121,52 @@ def _read_valid_parquet_meta(path: Path) -> tuple[bool, int]:
         return False, 0
 
 
+def _validate_partition_platform(platform: str) -> str:
+    clean_platform = platform.strip()
+    if not clean_platform or "/" in clean_platform or "\\" in clean_platform or ".." in clean_platform:
+        raise ValueError(f"Invalid platform partition key: '{platform}'")
+    return clean_platform
+
+
+@contextmanager
+def _partition_compaction_lock(part_dir: Path) -> Iterator[None]:
+    """Serialize compaction on a single platform/dt directory across threads and processes."""
+    lock_path = part_dir / ".compact.lock"
+    with open(lock_path, "a+", encoding="utf-8") as lock_fh:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+
+
+def _is_stale_part_tmp(path: Path, now_epoch: float | None = None) -> bool:
+    ref_epoch = time.time() if now_epoch is None else now_epoch
+    try:
+        return (ref_epoch - path.stat().st_mtime) > _STALE_PART_TMP_AGE_SEC
+    except FileNotFoundError:
+        return False
+
+
+def _cleanup_orphan_temps(part_dir: Path) -> None:
+    """Remove crashed compaction temps and stale part temps without disturbing active part writers."""
+    now_epoch = time.time()
+    for tmp_file in part_dir.glob("compacted-*.tmp"):
+        tmp_file.unlink(missing_ok=True)
+    for tmp_file in part_dir.glob("part-*.tmp"):
+        if _is_stale_part_tmp(tmp_file, now_epoch=now_epoch):
+            tmp_file.unlink(missing_ok=True)
+
+
+def _has_pending_compaction(dt_dir: Path) -> bool:
+    now_epoch = time.time()
+    return (
+        any(dt_dir.glob("part-*.parquet"))
+        or any(dt_dir.glob("compacted-*.tmp"))
+        or any(_is_stale_part_tmp(p, now_epoch=now_epoch) for p in dt_dir.glob("part-*.tmp"))
+    )
+
+
 class BronzeSnapshotArchiver:
     """Buffered ZSTD Parquet writer with atomic VN-date partition compaction."""
 
@@ -168,129 +219,146 @@ class BronzeSnapshotArchiver:
         if self._total_buffered == 0:
             return []
 
-        pending = self._buffers
-        self._buffers = {}
-        self._total_buffered = 0
-        self._last_flush_monotonic = time.monotonic()
-
         written: list[Path] = []
         utc_ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        for (plat, dt_iso), rows in sorted(pending.items()):
+        for key in sorted(self._buffers):
+            plat, dt_iso = key
+            rows = self._buffers.get(key) or []
             if not rows:
+                self._buffers.pop(key, None)
                 continue
             part_dir = self.snapshots_root / f"platform={plat}" / f"dt={dt_iso}"
             part_dir.mkdir(parents=True, exist_ok=True)
             final_name = f"part-{utc_ts}-{uuid.uuid4().hex[:8]}.parquet"
             final_path = part_dir / final_name
             tmp_path = part_dir / f"{final_name}.tmp"
-
-            table = pa.Table.from_pylist(rows, schema=_BRONZE_ARROW_SCHEMA)
-            pq.write_table(table, tmp_path, compression="zstd", compression_level=3)
-            os.replace(tmp_path, final_path)
+            try:
+                table = pa.Table.from_pylist(rows, schema=_BRONZE_ARROW_SCHEMA)
+                pq.write_table(table, tmp_path, compression="zstd", compression_level=3)
+                os.replace(tmp_path, final_path)
+            except Exception:
+                tmp_path.unlink(missing_ok=True)
+                raise
+            self._buffers.pop(key, None)
+            self._total_buffered = max(0, self._total_buffered - len(rows))
             written.append(final_path)
+
+        self._last_flush_monotonic = time.monotonic()
         return written
 
     def compact_partition_date(self, platform: str, dt_iso: str) -> dict[str, int]:
         """Atomically compact and deduplicate one platform/dt partition via DuckDB + PyArrow."""
-        clean_platform = platform.strip()
-        if not clean_platform or "/" in clean_platform or "\\" in clean_platform or ".." in clean_platform:
-            raise ValueError(f"Invalid platform partition key: '{platform}'")
+        clean_platform = _validate_partition_platform(platform)
         clean_dt = date.fromisoformat(dt_iso).isoformat()
 
         part_dir = self.snapshots_root / f"platform={clean_platform}" / f"dt={clean_dt}"
         if not part_dir.exists():
             return {"rows_in": 0, "rows_out": 0, "parts_removed": 0}
 
-        # 1) Clean orphan temporary files left behind by prior crashes
-        for tmp_file in part_dir.glob("*.tmp"):
-            tmp_file.unlink(missing_ok=True)
+        with _partition_compaction_lock(part_dir):
+            # 1) Clean orphaned compaction temps and stale part temps safely under partition lock
+            _cleanup_orphan_temps(part_dir)
 
-        compacted_path = part_dir / f"compacted-{clean_dt}.parquet"
-        part_files = sorted(part_dir.glob("part-*.parquet"))
-        compacted_ok, compacted_rows = _read_valid_parquet_meta(compacted_path)
+            compacted_path = part_dir / f"compacted-{clean_dt}.parquet"
+            part_files = sorted(part_dir.glob("part-*.parquet"))
+            compacted_ok, compacted_rows = _read_valid_parquet_meta(compacted_path)
 
-        # 2) Handle idempotent rerun & crash-after-swap without losing late-arriving parts
-        if compacted_ok:
-            if not part_files:
-                return {"rows_in": compacted_rows, "rows_out": compacted_rows, "parts_removed": 0}
-            compacted_ids = set(
-                pq.read_table(compacted_path, columns=["event_id"]).column("event_id").to_pylist()
-            )
-            part_ids: set[str] = set()
-            for p_file in part_files:
-                part_ids.update(
-                    pq.read_table(p_file, columns=["event_id"]).column("event_id").to_pylist()
+            # 2) Handle idempotent rerun & crash-after-swap without losing late-arriving parts
+            if compacted_ok:
+                if not part_files:
+                    return {"rows_in": compacted_rows, "rows_out": compacted_rows, "parts_removed": 0}
+                compacted_ids = set(
+                    pq.read_table(compacted_path, columns=["event_id"]).column("event_id").to_pylist()
                 )
-            if part_ids.issubset(compacted_ids):
+                part_ids: set[str] = set()
                 for p_file in part_files:
-                    p_file.unlink(missing_ok=True)
-                return {
-                    "rows_in": compacted_rows,
-                    "rows_out": compacted_rows,
-                    "parts_removed": len(part_files),
-                }
-            source_files = [compacted_path, *part_files]
-        else:
-            if not part_files:
-                return {"rows_in": 0, "rows_out": 0, "parts_removed": 0}
-            source_files = part_files
+                    part_ids.update(
+                        pq.read_table(p_file, columns=["event_id"]).column("event_id").to_pylist()
+                    )
+                if part_ids.issubset(compacted_ids):
+                    for p_file in part_files:
+                        p_file.unlink(missing_ok=True)
+                    return {
+                        "rows_in": compacted_rows,
+                        "rows_out": compacted_rows,
+                        "parts_removed": len(part_files),
+                    }
+                source_files = [compacted_path, *part_files]
+            else:
+                if not part_files:
+                    return {"rows_in": 0, "rows_out": 0, "parts_removed": 0}
+                source_files = part_files
 
-        rows_in = 0
-        for src in source_files:
-            _, cnt = _read_valid_parquet_meta(src)
-            rows_in += cnt
+            rows_in = 0
+            for src in source_files:
+                _, cnt = _read_valid_parquet_meta(src)
+                rows_in += cnt
 
-        # 3) DuckDB explicit column projection + event_id deduplication + deterministic ordering
-        tmp_out = part_dir / f"compacted-{clean_dt}.parquet.tmp"
-        cols_sql = ", ".join(BRONZE_SNAPSHOT_COLUMNS)
-        out_escaped = str(tmp_out).replace("'", "''")
-        con = duckdb.connect(":memory:")
-        try:
-            con.execute("SET memory_limit='256MB';")
-            con.execute("SET threads=2;")
-            con.execute(
-                f"""
-                COPY (
-                    SELECT {cols_sql}
-                    FROM read_parquet(?, hive_partitioning=false)
-                    QUALIFY ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY observed_at ASC) = 1
-                    ORDER BY platform_item_id, platform_sku_id, observed_at
-                ) TO '{out_escaped}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 3)
-                """,
-                [[str(p) for p in source_files]],
-            )
-        finally:
-            con.close()
+            # 3) DuckDB explicit column projection + event_id deduplication into unique temp file
+            tmp_out = part_dir / f"compacted-{clean_dt}.{uuid.uuid4().hex[:8]}.parquet.tmp"
+            cols_sql = ", ".join(BRONZE_SNAPSHOT_COLUMNS)
+            out_escaped = str(tmp_out).replace("'", "''")
+            con = duckdb.connect(":memory:")
+            try:
+                con.execute("SET memory_limit='256MB';")
+                con.execute("SET threads=2;")
+                con.execute(
+                    f"""
+                    COPY (
+                        SELECT {cols_sql}
+                        FROM read_parquet(?, hive_partitioning=false)
+                        QUALIFY ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY observed_at ASC) = 1
+                        ORDER BY platform_item_id, platform_sku_id, observed_at
+                    ) TO '{out_escaped}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 3)
+                    """,
+                    [[str(p) for p in source_files]],
+                )
+            except Exception:
+                tmp_out.unlink(missing_ok=True)
+                raise
+            finally:
+                con.close()
 
-        # 4) Verify footer and row count before atomic swap
-        out_ok, rows_out = _read_valid_parquet_meta(tmp_out)
-        if not out_ok or rows_out <= 0:
-            tmp_out.unlink(missing_ok=True)
-            raise RuntimeError(
-                f"Compacted Parquet verification failed for platform={clean_platform}, dt={clean_dt}"
-            )
+            # 4) Verify footer and row count before atomic swap
+            out_ok, rows_out = _read_valid_parquet_meta(tmp_out)
+            if not out_ok or rows_out <= 0:
+                tmp_out.unlink(missing_ok=True)
+                raise RuntimeError(
+                    f"Compacted Parquet verification failed for platform={clean_platform}, dt={clean_dt}"
+                )
 
-        # 5) Atomic replace, then delete merged part files
-        os.replace(tmp_out, compacted_path)
-        parts_removed = 0
-        for p_file in part_files:
-            p_file.unlink(missing_ok=True)
-            parts_removed += 1
+            # 5) Atomic replace, then delete merged part files
+            os.replace(tmp_out, compacted_path)
+            parts_removed = 0
+            for p_file in part_files:
+                p_file.unlink(missing_ok=True)
+                parts_removed += 1
 
-        return {
-            "rows_in": rows_in,
-            "rows_out": rows_out,
-            "parts_removed": parts_removed,
-        }
+            return {
+                "rows_in": rows_in,
+                "rows_out": rows_out,
+                "parts_removed": parts_removed,
+            }
 
-    def compact_pending_dates(self, before_dt_iso: str) -> list[dict[str, int]]:
+    def compact_pending_dates(
+        self,
+        before_dt_iso: str,
+        *,
+        platform: str | None = None,
+    ) -> list[dict[str, int]]:
         """Compact all closed VN-date partitions strictly earlier than before_dt_iso."""
         cutoff = date.fromisoformat(before_dt_iso)
+        target_plat = _validate_partition_platform(platform) if platform is not None else None
         if not self.snapshots_root.exists():
             return []
 
+        if target_plat is not None:
+            plat_dirs = [self.snapshots_root / f"platform={target_plat}"]
+        else:
+            plat_dirs = sorted(self.snapshots_root.glob("platform=*"))
+
         summaries: list[dict[str, int]] = []
-        for plat_dir in sorted(self.snapshots_root.glob("platform=*")):
+        for plat_dir in plat_dirs:
             if not plat_dir.is_dir():
                 continue
             plat = plat_dir.name.removeprefix("platform=")
@@ -304,8 +372,6 @@ class BronzeSnapshotArchiver:
                     continue
                 if part_date >= cutoff:
                     continue
-                has_parts = any(dt_dir.glob("part-*.parquet"))
-                has_tmp = any(dt_dir.glob("*.tmp"))
-                if has_parts or has_tmp:
+                if _has_pending_compaction(dt_dir):
                     summaries.append(self.compact_partition_date(plat, dt_str))
         return summaries

@@ -417,8 +417,10 @@ async def _crawl_runner_batch_job(
         logger.exception("Crawl runner batch job failed")
         return {"claimed": 0, "ok": 0, "waf": 0, "errors": 0, "snapshots": 0}
     finally:
-        with contextlib.suppress(Exception):
+        try:
             bronze.flush(force=owns_archiver)
+        except Exception:  # noqa: BLE001
+            logger.exception("Failed to flush BronzeSnapshotArchiver after crawl batch")
 
 
 async def _bronze_daily_compaction_job(

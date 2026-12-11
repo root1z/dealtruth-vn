@@ -1,10 +1,15 @@
 """Unit tests for Bronze Parquet snapshot archiver and atomic daily compaction."""
 
+import logging
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+import pytest
 
 from dealtruth.engine.models import Platform, SourceType
 from dealtruth.platform import bronze_archiver as archiver_mod
@@ -134,3 +139,127 @@ def test_bronze_vn_partition_date_with_utc_timestamp_and_crash_after_swap(tmp_pa
     # Ensure explicit column projection without SELECT wildcard in archiver source
     src_text = Path(archiver_mod.__file__).read_text(encoding="utf-8")
     assert "SELECT *" not in src_text
+
+
+async def test_flush_preserves_unwritten_buffers_on_write_error_and_scheduler_logs(
+    tmp_path: Path, monkeypatch, caplog
+) -> None:
+    from dealtruth.config import Settings
+    from dealtruth.db.session import create_db_engine, create_session_factory, init_db
+    from dealtruth.platform.rate_limiter import AsyncDomainRateLimiter
+    from dealtruth.worker import scheduler as sched_mod
+
+    obs = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
+    c_cps = _make_contract(
+        platform=Platform.CELLPHONES,
+        item_id="cps-1",
+        sku_id="s1",
+        observed_at=obs,
+        url="https://cellphones.com.vn/cps-1.html",
+    )
+    c_tiki = _make_contract(
+        platform=Platform.TIKI,
+        item_id="tiki-1",
+        sku_id="s1",
+        observed_at=obs,
+        url="https://tiki.vn/p1.html",
+    )
+
+    archiver = BronzeSnapshotArchiver(tmp_path, flush_rows=100, flush_interval_sec=300)
+    archiver.append(c_cps)
+    archiver.append(c_tiki)
+
+    real_write_table = pq.write_table
+    calls = 0
+
+    def _fail_second_write(table, where, *args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("simulated disk write failure")
+        return real_write_table(table, where, *args, **kwargs)
+
+    monkeypatch.setattr(archiver_mod.pq, "write_table", _fail_second_write)
+
+    with pytest.raises(OSError, match="simulated disk write failure"):
+        archiver.flush(force=True)
+
+    # First bucket succeeded and was removed; second bucket stays buffered with zero *.tmp leftovers
+    cps_dir = tmp_path / "bronze" / "snapshots" / "platform=cellphones" / "dt=2026-12-10"
+    tiki_dir = tmp_path / "bronze" / "snapshots" / "platform=tiki" / "dt=2026-12-10"
+    assert len(list(cps_dir.glob("part-*.parquet"))) == 1
+    assert list(tiki_dir.glob("part-*.parquet")) == []
+    assert list(tiki_dir.glob("*.tmp")) == []
+    assert archiver._total_buffered == 1
+
+    # Restore write_table and verify retry flushes the preserved buffer cleanly
+    monkeypatch.setattr(archiver_mod.pq, "write_table", real_write_table)
+    retried = archiver.flush(force=True)
+    assert len(retried) == 1
+    assert len(list(tiki_dir.glob("part-*.parquet"))) == 1
+    assert archiver._total_buffered == 0
+
+    # Verify _crawl_runner_batch_job logs flush failures instead of suppressing silently
+    engine = create_db_engine(f"sqlite+aiosqlite:///{tmp_path / 'sched_flush_err.db'}")
+    await init_db(engine)
+    sf = create_session_factory(engine)
+    try:
+        failing_archiver = BronzeSnapshotArchiver(tmp_path, flush_rows=1, flush_interval_sec=300)
+
+        def _raise_flush(*, force: bool = False):
+            raise OSError("boom flush")
+
+        monkeypatch.setattr(failing_archiver, "flush", _raise_flush)
+        monkeypatch.setattr(sched_mod.logger, "disabled", False)
+        with caplog.at_level(logging.ERROR, logger="dealtruth.worker"):
+            await sched_mod._crawl_runner_batch_job(
+                sf,
+                rate_limiter=AsyncDomainRateLimiter(),
+                settings=Settings(lake_root_dir=str(tmp_path)),
+                archiver=failing_archiver,
+            )
+        assert any("BronzeSnapshotArchiver" in rec.message for rec in caplog.records)
+    finally:
+        await engine.dispose()
+
+
+def test_compaction_uses_partition_lock_unique_tmp_and_preserves_active_part_tmp(tmp_path: Path) -> None:
+    obs1 = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
+    obs2 = datetime(2026, 12, 10, 11, 0, tzinfo=UTC)
+    c1 = _make_contract(observed_at=obs1, selling_price_vnd=5_990_000)
+    c2 = _make_contract(observed_at=obs2, selling_price_vnd=5_890_000)
+
+    archiver = BronzeSnapshotArchiver(tmp_path, flush_rows=1)
+    archiver.append(c1)
+    archiver.append(c2)
+
+    part_dir = tmp_path / "bronze" / "snapshots" / "platform=tiki" / "dt=2026-12-10"
+    assert len(list(part_dir.glob("part-*.parquet"))) == 2
+
+    # Plant orphaned compacted temp file, active fresh part temp file, and stale crashed part temp file
+    orphan_compact_tmp = part_dir / "compacted-2026-12-10.deadbeef.parquet.tmp"
+    orphan_compact_tmp.write_bytes(b"ORPHAN_COMPACT")
+
+    active_part_tmp = part_dir / "part-active.parquet.tmp"
+    active_part_tmp.write_bytes(b"IN_FLIGHT_PART")
+
+    stale_part_tmp = part_dir / "part-stale.parquet.tmp"
+    stale_part_tmp.write_bytes(b"ABANDONED_PART")
+    old_ts = time.time() - 1200
+    os.utime(stale_part_tmp, (old_ts, old_ts))
+
+    # Concurrent calls must serialize safely via per-partition flock without colliding on temp files
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(archiver.compact_partition_date, "tiki", "2026-12-10")
+        f2 = pool.submit(archiver.compact_partition_date, "tiki", "2026-12-10")
+        r1 = f1.result()
+        r2 = f2.result()
+
+    assert sorted([r1["parts_removed"], r2["parts_removed"]]) == [0, 2]
+    assert r1["rows_out"] == 2 and r2["rows_out"] == 2
+    assert not orphan_compact_tmp.exists()
+    assert not stale_part_tmp.exists()
+    assert active_part_tmp.exists(), "Active concurrent part-*.tmp must not be deleted by compaction"
+    assert (part_dir / ".compact.lock").exists()
+    assert pq.read_table(part_dir / "compacted-2026-12-10.parquet").num_rows == 2
+

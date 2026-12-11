@@ -302,23 +302,10 @@ async def run_bronze_compaction(
                                 await asyncio.to_thread(archiver.compact_partition_date, plat, target_dt)
                             )
         elif req.platform:
-            clean_plat = req.platform.strip()
-            if not clean_plat or "/" in clean_plat or "\\" in clean_plat or ".." in clean_plat:
-                raise ValueError(f"Invalid platform partition key: '{req.platform}'")
             cutoff = req.before_dt or today_vn
-            plat_dir = archiver.snapshots_root / f"platform={clean_plat}"
-            summaries = []
-            if plat_dir.is_dir():
-                for dt_dir in sorted(plat_dir.glob("dt=*")):
-                    if not dt_dir.is_dir():
-                        continue
-                    dt_str = dt_dir.name.removeprefix("dt=")
-                    if dt_str < cutoff and (
-                        any(dt_dir.glob("part-*.parquet")) or any(dt_dir.glob("*.tmp"))
-                    ):
-                        summaries.append(
-                            await asyncio.to_thread(archiver.compact_partition_date, clean_plat, dt_str)
-                        )
+            summaries = await asyncio.to_thread(
+                archiver.compact_pending_dates, cutoff, platform=req.platform
+            )
         else:
             cutoff = req.before_dt or today_vn
             summaries = await asyncio.to_thread(archiver.compact_pending_dates, cutoff)
