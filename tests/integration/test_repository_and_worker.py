@@ -210,6 +210,109 @@ async def test_configure_scheduler_sets_misfire_grace_and_immediate_startup_poll
         assert job is not None, job_id
         assert job.misfire_grace_time is not None and job.misfire_grace_time >= 1800
 
+    assert reg.func is scheduler._frontier_and_crawl_cycle_job
+    for hour in (0, 12, 20):
+        peak_job = sched.get_job(f"peak_double_day_{hour}")
+        assert peak_job is not None
+        assert peak_job.func is scheduler._peak_double_day_frontier_job
+
+    await engine.dispose()
+
+
+async def test_scheduler_frontier_and_peak_double_day_jobs_delegate_to_runner(
+    tmp_path, monkeypatch
+) -> None:
+    import httpx
+
+    from dealtruth.config import Settings
+    from dealtruth.db.schema import ParserHealthMetric, SkuDealSnapshot
+    from dealtruth.platform import runner as runner_mod
+    from dealtruth.platform.bronze_archiver import BronzeSnapshotArchiver
+    from dealtruth.platform.rate_limiter import AsyncDomainRateLimiter, DomainPolicy
+
+    engine = create_db_engine(f"sqlite+aiosqlite:///{tmp_path / 'sched_unified.db'}")
+    await init_db(engine)
+    sf = create_session_factory(engine)
+    lake_dir = tmp_path / "lake"
+    cfg = Settings(lake_root_dir=str(lake_dir), bronze_flush_rows=10, bronze_flush_interval_sec=300)
+
+    async with sf() as s:
+        lid, sid = await upsert_listing_and_sku(
+            s,
+            platform="tiki",
+            platform_item_id="unified-1",
+            url="https://tiki.vn/unified-p1.html",
+            title="Unified Scheduler Item",
+            poll_mode="worker_24x7",
+        )
+        listing = await s.get(TrackedListing, lid)
+        assert listing is not None
+        listing.next_poll_at = datetime.now(UTC) - timedelta(minutes=5)
+        await s.commit()
+
+    async def _fake_tiki(
+        item_id: str, url: str = "", client: httpx.AsyncClient | None = None
+    ) -> AdapterFetchResult:
+        return AdapterFetchResult(
+            status=FetchStatus.OK,
+            skus=[
+                AdapterSkuPayload(
+                    platform=Platform.TIKI,
+                    platform_item_id=item_id,
+                    platform_sku_id="default",
+                    title="Unified Scheduler Item",
+                    url=url,
+                    observation=PriceObservation(
+                        valid_from=datetime.now(UTC),
+                        original_price_vnd=1_200_000,
+                        selling_price_vnd=950_000,
+                        source_type=SourceType.WORKER_API,
+                    ),
+                )
+            ],
+        )
+
+    monkeypatch.setattr(runner_mod, "fetch_tiki_product", _fake_tiki)
+    limiter = AsyncDomainRateLimiter(
+        {"tiki.vn": DomainPolicy(max_concurrency=3, requests_per_min=600, min_delay_sec=0.0)}
+    )
+    archiver = BronzeSnapshotArchiver(lake_dir, flush_rows=10, flush_interval_sec=300)
+
+    cycle_stats = await scheduler._frontier_and_crawl_cycle_job(
+        sf, rate_limiter=limiter, settings=cfg, archiver=archiver
+    )
+    assert cycle_stats["enqueued"] == 1
+    assert cycle_stats["ok"] == 1
+
+    # Non-double-day skips peak crawl; double-day runs frontier+runner
+    monkeypatch.setattr(scheduler, "is_double_day", lambda _dt: False)
+    skip_stats = await scheduler._peak_double_day_frontier_job(
+        sf, rate_limiter=limiter, settings=cfg, archiver=archiver
+    )
+    assert skip_stats["claimed"] == 0
+
+    async with sf() as s:
+        listing = await s.get(TrackedListing, lid)
+        assert listing is not None
+        listing.next_poll_at = datetime.now(UTC) - timedelta(minutes=1)
+        await s.commit()
+
+    monkeypatch.setattr(scheduler, "is_double_day", lambda _dt: True)
+    peak_stats = await scheduler._peak_double_day_frontier_job(
+        sf, rate_limiter=limiter, settings=cfg, archiver=archiver
+    )
+    assert peak_stats["enqueued"] == 1
+    assert peak_stats["ok"] == 1
+
+    archiver.flush(force=True)
+    assert len(list((lake_dir / "bronze" / "snapshots").rglob("part-*.parquet"))) >= 1
+
+    async with sf() as s:
+        snap = await s.get(SkuDealSnapshot, sid)
+        assert snap is not None and snap.selling_price_vnd == 950_000
+        metrics = (await s.scalars(select(ParserHealthMetric))).all()
+        assert sum(m.requests_total for m in metrics) == 2
+
     await engine.dispose()
 
 

@@ -162,3 +162,43 @@ async def test_drift_detector_covers_circuit_open_hot_freshness_and_disk_waterma
 
     assert all(isinstance(a, ParserDriftAlert) for a in alerts)
     await engine.dispose()
+
+
+async def test_parser_drift_critical_matches_threshold_to_triggered_metric(tmp_path: Path) -> None:
+    clear_ops_alert_cooldown_cache()
+    engine = create_db_engine(f"sqlite+aiosqlite:///{tmp_path / 'drift_pair.db'}")
+    await init_db(engine)
+    sf = create_session_factory(engine)
+    t0 = datetime(2026, 12, 11, 14, 0, tzinfo=UTC)
+
+    async with sf() as s:
+        # Tiki: 20 samples -> parse_err_rate=0.20 (1.33x of 0.15) > zero_price_rate=0.10 (1.00x of 0.10)
+        for i in range(20):
+            await record_parse_metrics(
+                s,
+                platform="tiki",
+                extractor_version="v1",
+                status=FetchStatus.PARSE_ERROR if i < 4 else FetchStatus.OK,
+                latency_ms=100,
+                zero_price=(i < 2),
+                now_utc=t0,
+            )
+        # FPT: 10 samples -> parse_err_rate=0.20 (1.33x of 0.15) < zero_price_rate=0.20 (2.00x of 0.10)
+        for i in range(10):
+            await record_parse_metrics(
+                s,
+                platform="fptshop",
+                extractor_version="v1",
+                status=FetchStatus.PARSE_ERROR if i < 2 else FetchStatus.OK,
+                latency_ms=100,
+                zero_price=(i < 2),
+                now_utc=t0,
+            )
+        await s.commit()
+        alerts = {a.platform: a for a in await evaluate_parser_drift(s, now_utc=t0)}
+
+    assert alerts["tiki"].alert_kind == "PARSER_DRIFT_CRITICAL"
+    assert (alerts["tiki"].metric_value, alerts["tiki"].threshold) == (0.20, 0.15)
+    assert alerts["fptshop"].alert_kind == "PARSER_DRIFT_CRITICAL"
+    assert (alerts["fptshop"].metric_value, alerts["fptshop"].threshold) == (0.20, 0.10)
+    await engine.dispose()

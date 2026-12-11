@@ -215,13 +215,19 @@ async def evaluate_parser_drift(
             continue
         parse_err_rate = round(int(row.parse_error_count or 0) / total, 4)
         zero_price_rate = round(int(row.zero_price_count or 0) / total, 4)
-        if parse_err_rate >= _PARSE_ERROR_RATE_CRITICAL or zero_price_rate >= _ZERO_PRICE_RATE_CRITICAL:
-            metric_val = max(parse_err_rate, zero_price_rate)
-            threshold = (
-                _ZERO_PRICE_RATE_CRITICAL
-                if zero_price_rate >= _ZERO_PRICE_RATE_CRITICAL
-                else _PARSE_ERROR_RATE_CRITICAL
-            )
+        zp_triggered = zero_price_rate >= _ZERO_PRICE_RATE_CRITICAL
+        pe_triggered = parse_err_rate >= _PARSE_ERROR_RATE_CRITICAL
+        if zp_triggered or pe_triggered:
+            if zp_triggered and (
+                not pe_triggered
+                or (zero_price_rate / _ZERO_PRICE_RATE_CRITICAL)
+                >= (parse_err_rate / _PARSE_ERROR_RATE_CRITICAL)
+            ):
+                metric_val = zero_price_rate
+                threshold = _ZERO_PRICE_RATE_CRITICAL
+            else:
+                metric_val = parse_err_rate
+                threshold = _PARSE_ERROR_RATE_CRITICAL
             alerts.append(
                 ParserDriftAlert(
                     alert_kind="PARSER_DRIFT_CRITICAL",

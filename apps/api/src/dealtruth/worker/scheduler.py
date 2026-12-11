@@ -405,6 +405,7 @@ async def _crawl_runner_batch_job(
             lease_sec=cfg.crawl_job_lease_sec,
             on_snapshot=bronze.append,
             on_parse_metric=record_parse_metrics,
+            settings=cfg,
         ) as runner:
             stats = await runner.run_batch_once(
                 worker_id="scheduler-worker-1",
@@ -421,6 +422,38 @@ async def _crawl_runner_batch_job(
             bronze.flush(force=owns_archiver)
         except Exception:  # noqa: BLE001
             logger.exception("Failed to flush BronzeSnapshotArchiver after crawl batch")
+
+
+async def _frontier_and_crawl_cycle_job(
+    session_factory: async_sessionmaker[AsyncSession],
+    rate_limiter: AsyncDomainRateLimiter | None = None,
+    settings: Settings | None = None,
+    archiver: BronzeSnapshotArchiver | None = None,
+) -> dict[str, int]:
+    enqueued = await _frontier_enqueue_job(session_factory)
+    stats = await _crawl_runner_batch_job(
+        session_factory,
+        rate_limiter=rate_limiter,
+        settings=settings,
+        archiver=archiver,
+    )
+    return {"enqueued": enqueued, **stats}
+
+
+async def _peak_double_day_frontier_job(
+    session_factory: async_sessionmaker[AsyncSession],
+    rate_limiter: AsyncDomainRateLimiter | None = None,
+    settings: Settings | None = None,
+    archiver: BronzeSnapshotArchiver | None = None,
+) -> dict[str, int]:
+    if not is_double_day(datetime.now(UTC)):
+        return {"enqueued": 0, "claimed": 0, "ok": 0, "waf": 0, "errors": 0, "snapshots": 0}
+    return await _frontier_and_crawl_cycle_job(
+        session_factory,
+        rate_limiter=rate_limiter,
+        settings=settings,
+        archiver=archiver,
+    )
 
 
 async def _bronze_daily_compaction_job(
@@ -509,9 +542,9 @@ def configure_scheduler(
     )
 
     scheduler.add_job(
-        poll_worker_listings_once,
+        _frontier_and_crawl_cycle_job,
         trigger=IntervalTrigger(hours=settings.worker_regular_hours),
-        args=[session_factory],
+        args=[session_factory, rate_limiter, settings, bronze_archiver],
         id="regular_worker_poll",
         next_run_time=start_ts,
         misfire_grace_time=3600,
@@ -577,9 +610,9 @@ def configure_scheduler(
 
     for hour in (0, 12, 20):
         scheduler.add_job(
-            _peak_double_day_poll,
+            _peak_double_day_frontier_job,
             trigger=CronTrigger(hour=hour, minute=5, timezone=VN_TZ),
-            args=[session_factory],
+            args=[session_factory, rate_limiter, settings, bronze_archiver],
             id=f"peak_double_day_{hour}",
             misfire_grace_time=1800,
             replace_existing=True,

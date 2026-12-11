@@ -1,7 +1,7 @@
 """Platform operational API routes for health, HITL entity review, circuit control, and compaction."""
 
 import asyncio
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
@@ -170,7 +170,7 @@ async def get_platform_health(
 async def list_entity_matches(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     match_status: Annotated[
-        Literal["pending_review", "auto_approved", "approved", "rejected", "all"],
+        Literal["pending_review", "auto_approved", "approved", "rejected", "superseded", "all"],
         Query(alias="status"),
     ] = "pending_review",
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
@@ -286,6 +286,10 @@ async def run_bronze_compaction(
     req = payload or CompactionRunRequest()
 
     try:
+        if req.dt is not None:
+            date.fromisoformat(req.dt)
+        if req.before_dt is not None:
+            date.fromisoformat(req.before_dt)
         if req.platform and req.dt:
             summaries = [
                 await asyncio.to_thread(archiver.compact_partition_date, req.platform, req.dt)

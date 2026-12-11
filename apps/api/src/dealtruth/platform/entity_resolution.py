@@ -512,7 +512,7 @@ def _extract_model_and_generation(
     if brand:
         for bn_m in re.finditer(
             rf"\b{re.escape(brand)}\s+(?:([a-z]+(?:\s+[a-z]+)?)\s+)?(\d{{1,2}})\b"
-            r"(?!\s*(?:thang|nam|ngay|hop|goi|chai|ml|lit|l|g|gr|gam|kg|gb|tb|w|mah|inch|%)\b)",
+            r"(?!\s*(?:(?:thang|nam|ngay|hop|goi|chai|ml|lit|l|g|gr|gam|kg|gb|tb|w|mah|inch)\b|%))",
             ascii_title,
         ):
             raw_mid = (bn_m.group(1) or "").strip()
@@ -608,6 +608,8 @@ def extract_product_signature(
 
     if not model_code:
         skip = {brand, *tier_modifiers}
+        if brand:
+            skip.update(re.findall(r"[a-z0-9]+", brand))
         core = [
             t.upper()
             for t in tokens_list
@@ -930,20 +932,49 @@ async def _load_canonical_reference_prices(
     if not need_db_lookup:
         return prices
 
+    ranked_prices = (
+        select(
+            TrackedListing.canonical_product_id.label("canonical_product_id"),
+            PriceInterval.selling_price_vnd.label("selling_price_vnd"),
+            PriceInterval.last_confirmed_at.label("last_confirmed_at"),
+            func.row_number()
+            .over(
+                partition_by=PriceInterval.sku_id,
+                order_by=(
+                    PriceInterval.last_confirmed_at.desc(),
+                    PriceInterval.id.desc(),
+                ),
+            )
+            .label("sku_rn"),
+        )
+        .join(TrackedSku, TrackedSku.id == PriceInterval.sku_id)
+        .join(TrackedListing, TrackedListing.id == TrackedSku.listing_id)
+        .where(
+            TrackedListing.canonical_product_id.in_(need_db_lookup),
+            PriceInterval.selling_price_vnd > 0,
+        )
+        .subquery()
+    )
+    bounded_per_canonical = (
+        select(
+            ranked_prices.c.canonical_product_id,
+            ranked_prices.c.selling_price_vnd,
+            func.row_number()
+            .over(
+                partition_by=ranked_prices.c.canonical_product_id,
+                order_by=ranked_prices.c.last_confirmed_at.desc(),
+            )
+            .label("canon_rn"),
+        )
+        .where(ranked_prices.c.sku_rn == 1)
+        .subquery()
+    )
     peer_rows = (
         await session.execute(
             select(
-                TrackedListing.canonical_product_id,
-                PriceInterval.selling_price_vnd,
-            )
-            .join(TrackedSku, TrackedSku.listing_id == TrackedListing.id)
-            .join(PriceInterval, PriceInterval.sku_id == TrackedSku.id)
-            .where(
-                TrackedListing.canonical_product_id.in_(need_db_lookup),
-                PriceInterval.selling_price_vnd > 0,
-            )
-            .order_by(PriceInterval.last_confirmed_at.desc())
-            .limit(300)
+                bounded_per_canonical.c.canonical_product_id,
+                bounded_per_canonical.c.selling_price_vnd,
+            ).where(bounded_per_canonical.c.canon_rn <= 50)
         )
     ).all()
 
@@ -993,6 +1024,8 @@ async def _upsert_entity_match_candidate(
         "veto_reason": scored.veto_reason,
         "feature_breakdown_json": scored.feature_breakdown,
         "status": scored.decision,
+        "reviewed_by": None,
+        "reviewed_at": None,
         "created_at": now_utc,
         "updated_at": now_utc,
     }
@@ -1008,6 +1041,8 @@ async def _upsert_entity_match_candidate(
                     "veto_reason": payload["veto_reason"],
                     "feature_breakdown_json": payload["feature_breakdown_json"],
                     "status": payload["status"],
+                    "reviewed_by": None,
+                    "reviewed_at": None,
                     "updated_at": now_utc,
                 },
             )
@@ -1027,6 +1062,8 @@ async def _upsert_entity_match_candidate(
                     "veto_reason": payload["veto_reason"],
                     "feature_breakdown_json": payload["feature_breakdown_json"],
                     "status": payload["status"],
+                    "reviewed_by": None,
+                    "reviewed_at": None,
                     "updated_at": now_utc,
                 },
             )
@@ -1050,10 +1087,59 @@ async def _upsert_entity_match_candidate(
                     veto_reason=payload["veto_reason"],
                     feature_breakdown_json=payload["feature_breakdown_json"],
                     status=payload["status"],
+                    reviewed_by=None,
+                    reviewed_at=None,
                     updated_at=now_utc,
                 )
             )
     await session.flush()
+
+
+async def _supersede_other_candidates(
+    session: AsyncSession,
+    *,
+    listing_id: int,
+    keep_canonical_id: int,
+    now_utc: datetime,
+) -> None:
+    await session.execute(
+        update(EntityMatchCandidate)
+        .where(
+            EntityMatchCandidate.listing_id == listing_id,
+            EntityMatchCandidate.candidate_canonical_id != keep_canonical_id,
+            EntityMatchCandidate.status.in_(("approved", "auto_approved", "pending_review")),
+        )
+        .values(status="superseded", updated_at=now_utc)
+        .execution_options(synchronize_session="fetch")
+    )
+
+
+async def _close_unscored_pending_candidates(
+    session: AsyncSession,
+    *,
+    listing_id: int,
+    exclude_canonical_ids: set[int],
+    now_utc: datetime,
+) -> None:
+    stmt = (
+        update(EntityMatchCandidate)
+        .where(
+            EntityMatchCandidate.listing_id == listing_id,
+            EntityMatchCandidate.status == "pending_review",
+        )
+        .values(
+            status="rejected",
+            match_score=0.0,
+            veto_reason="NO_CANDIDATE_MATCH",
+            reviewed_by=None,
+            reviewed_at=None,
+            updated_at=now_utc,
+        )
+        .execution_options(synchronize_session="fetch")
+    )
+    if exclude_canonical_ids:
+        stmt = stmt.where(EntityMatchCandidate.candidate_canonical_id.notin_(sorted(exclude_canonical_ids)))
+    await session.execute(stmt)
 
 
 def _infer_listing_category(title: str, specs: list[dict[str, str]] | None = None) -> str:
@@ -1188,9 +1274,13 @@ async def resolve_listing_canonical(
         )
     ).all()
 
+    existing_by_cid = {int(r.candidate_canonical_id): r for r in existing_candidates}
     sticky_rejected_ids: set[int] = set()
     for row in existing_candidates:
-        if row.status == "approved":
+        if row.status == "approved" and listing_row.canonical_product_id in (
+            None,
+            row.candidate_canonical_id,
+        ):
             return MatchCandidateScore(
                 candidate_canonical_id=row.candidate_canonical_id,
                 match_score=float(row.match_score),
@@ -1198,7 +1288,7 @@ async def resolve_listing_canonical(
                 decision="auto_approved",
                 feature_breakdown=dict(row.feature_breakdown_json or {}),
             )
-        if row.status == "rejected":
+        if row.status == "rejected" and row.reviewed_by is not None:
             sticky_rejected_ids.add(int(row.candidate_canonical_id))
 
     if listing_row.canonical_product_id is not None:
@@ -1226,8 +1316,13 @@ async def resolve_listing_canonical(
         price_vnd=int(latest_price) if latest_price is not None else None,
     )
 
+    now_utc = datetime.now(UTC)
     canonical_rows = await _load_blocked_canonicals(session, listing_sig, category)
     if not canonical_rows:
+        await _close_unscored_pending_candidates(
+            session, listing_id=listing_id, exclude_canonical_ids=set(), now_utc=now_utc
+        )
+        await session.flush()
         return None
 
     ref_prices = await _load_canonical_reference_prices(session, canonical_rows)
@@ -1243,7 +1338,31 @@ async def resolve_listing_canonical(
         scored_candidates.append(res)
 
     if not scored_candidates:
+        await _close_unscored_pending_candidates(
+            session, listing_id=listing_id, exclude_canonical_ids=set(), now_utc=now_utc
+        )
+        await session.flush()
         return None
+
+    scored_cids = {
+        int(item.candidate_canonical_id)
+        for item in scored_candidates
+        if item.candidate_canonical_id is not None
+    }
+    for res in scored_candidates:
+        if (
+            res.decision == "rejected"
+            and res.candidate_canonical_id is not None
+            and res.candidate_canonical_id in existing_by_cid
+            and existing_by_cid[res.candidate_canonical_id].status == "pending_review"
+        ):
+            await _upsert_entity_match_candidate(
+                session,
+                listing_id=listing_id,
+                candidate_canonical_id=res.candidate_canonical_id,
+                scored=res,
+                now_utc=now_utc,
+            )
 
     decision_rank = {"auto_approved": 2, "pending_review": 1, "rejected": 0}
     best = max(
@@ -1253,7 +1372,6 @@ async def resolve_listing_canonical(
     if best.candidate_canonical_id is None:
         return best
 
-    now_utc = datetime.now(UTC)
     if best.decision in ("auto_approved", "pending_review"):
         await _upsert_entity_match_candidate(
             session,
@@ -1262,20 +1380,42 @@ async def resolve_listing_canonical(
             scored=best,
             now_utc=now_utc,
         )
-        if best.decision == "auto_approved" and listing_row.canonical_product_id is None:
-            await session.execute(
-                update(TrackedListing)
-                .where(TrackedListing.id == listing_id)
-                .values(canonical_product_id=best.candidate_canonical_id)
-                .execution_options(synchronize_session="fetch")
-            )
-            await session.flush()
-            await _refresh_gold_snapshots_for_canonical_change(
+        if best.decision == "auto_approved":
+            await _supersede_other_candidates(
                 session,
-                listing_id,
-                (best.candidate_canonical_id,),
+                listing_id=listing_id,
+                keep_canonical_id=best.candidate_canonical_id,
+                now_utc=now_utc,
             )
+            if listing_row.canonical_product_id is None:
+                await session.execute(
+                    update(TrackedListing)
+                    .where(TrackedListing.id == listing_id)
+                    .values(canonical_product_id=best.candidate_canonical_id)
+                    .execution_options(synchronize_session="fetch")
+                )
+                await session.flush()
+                await _refresh_gold_snapshots_for_canonical_change(
+                    session,
+                    listing_id,
+                    (best.candidate_canonical_id,),
+                )
+        else:
+            await _close_unscored_pending_candidates(
+                session,
+                listing_id=listing_id,
+                exclude_canonical_ids=scored_cids,
+                now_utc=now_utc,
+            )
+    else:
+        await _close_unscored_pending_candidates(
+            session,
+            listing_id=listing_id,
+            exclude_canonical_ids=scored_cids,
+            now_utc=now_utc,
+        )
 
+    await session.flush()
     return best
 
 
@@ -1324,6 +1464,12 @@ async def apply_match_decision(
     refresh_cids: tuple[int | None, ...] = ()
     if decision == "approved":
         assigned_canonical_id = int(cand_row.candidate_canonical_id)
+        await _supersede_other_candidates(
+            session,
+            listing_id=int(cand_row.listing_id),
+            keep_canonical_id=assigned_canonical_id,
+            now_utc=now_utc,
+        )
         await session.execute(
             update(TrackedListing)
             .where(TrackedListing.id == cand_row.listing_id)

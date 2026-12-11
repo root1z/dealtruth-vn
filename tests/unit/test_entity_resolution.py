@@ -257,3 +257,25 @@ def test_skincare_skin_titles_not_flagged_as_accessories_and_tech_skin_still_fla
     for acc_title in ("Skin dán MacBook Air M3", "Skin iPhone 16 Pro"):
         acc_sig = extract_product_signature(acc_title, [], "tech_appliance", 150_000)
         assert acc_sig.is_accessory is True
+
+
+def test_percentage_strength_and_multiword_brand_model_extraction() -> None:
+    pc_full = extract_product_signature(
+        "Paula's Choice Skin Perfecting 2% BHA 118ml", [], "cosmetics_fmcg", 250_000
+    )
+    assert pc_full.brand == "paula's choice"
+    assert pc_full.generation_num is None
+    assert pc_full.model_code == "SKIN-PERFECTING-BHA"
+
+    pc_short = extract_product_signature(
+        "Paula's Choice 2% BHA 118ml", [], "cosmetics_fmcg", 250_000
+    )
+    assert pc_short.generation_num is None
+    assert pc_short.model_code == "BHA"
+
+    lrp = extract_product_signature(
+        "Serum La Roche-Posay Hyalu B5 30ml", [], "cosmetics_fmcg", 850_000
+    )
+    assert lrp.brand == "la roche-posay"
+    assert "LA" not in lrp.model_code.split("-")
+    assert "ROCHE" not in lrp.model_code.split("-")

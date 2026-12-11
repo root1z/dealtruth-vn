@@ -514,3 +514,275 @@ async def test_resolve_listing_canonical_infers_fmcg_and_refreshes_gold_snapshot
             assert snap_auto is not None
             assert snap_auto.peer_count == 1
             assert snap_auto.peer_min_price_vnd == 5_990_000
+
+
+async def test_canonical_reference_prices_not_starved_by_high_churn_sibling(tmp_path) -> None:
+    from dealtruth.platform.entity_resolution import _load_canonical_reference_prices
+
+    db_file = tmp_path / "ref_price_starve.db"
+    app = create_app(database_url=f"sqlite+aiosqlite:///{db_file}", ext_ingest_token="tok-ref")
+    base_ts = datetime(2026, 12, 1, 0, 0, tzinfo=UTC)
+
+    with TestClient(app) as client:
+        async with client.app.state.session_factory() as s:
+            c_target = CanonicalProduct(
+                slug="sony-srs-xb13",
+                name="Loa Sony SRS-XB13",
+                brand="Sony",
+                model_code="SRS-XB13",
+                category="tech_appliance",
+                standard_unit="chiếc",
+                variant_key="base",
+                normalized_name="loa sony srs-xb13",
+            )
+            c_churn = CanonicalProduct(
+                slug="sony-wh-1000xm5-churn",
+                name="Tai nghe Sony WH-1000XM5",
+                brand="Sony",
+                model_code="WH-1000XM5",
+                category="tech_appliance",
+                standard_unit="chiếc",
+                variant_key="base",
+                normalized_name="tai nghe sony wh-1000xm5",
+            )
+            s.add_all([c_target, c_churn])
+            await s.flush()
+
+            _, sku_target = await upsert_listing_and_sku(
+                s,
+                platform="tiki",
+                platform_item_id="target-xb13",
+                url="https://tiki.vn/xb13-p1.html",
+                title="Loa Sony SRS-XB13",
+                canonical_product_id=c_target.id,
+            )
+            await record_observation_interval(
+                s,
+                sku_target,
+                PriceObservation(
+                    valid_from=base_ts,
+                    original_price_vnd=1_490_000,
+                    selling_price_vnd=1_200_000,
+                    source_type=SourceType.WORKER_API,
+                ),
+            )
+
+            _, sku_churn = await upsert_listing_and_sku(
+                s,
+                platform="tiki",
+                platform_item_id="churn-xm5",
+                url="https://tiki.vn/xm5-p2.html",
+                title="Tai nghe Sony WH-1000XM5",
+                canonical_product_id=c_churn.id,
+            )
+            # 310 historical intervals newer than c_target, ending with latest price 6_000_000
+            for idx in range(1, 311):
+                obs_ts = base_ts + timedelta(hours=idx * 40)
+                price = 6_000_000 if idx == 310 else 1_000_000 + idx
+                await record_observation_interval(
+                    s,
+                    sku_churn,
+                    PriceObservation(
+                        valid_from=obs_ts,
+                        original_price_vnd=8_000_000,
+                        selling_price_vnd=price,
+                        source_type=SourceType.WORKER_API,
+                    ),
+                )
+
+            lid_outlier, sku_outlier = await upsert_listing_and_sku(
+                s,
+                platform="fptshop",
+                platform_item_id="fpt-xb13-outlier",
+                url="https://fptshop.com.vn/loa/sony-srs-xb13",
+                title="Loa Sony SRS-XB13",
+            )
+            await record_observation_interval(
+                s,
+                sku_outlier,
+                PriceObservation(
+                    valid_from=base_ts + timedelta(days=5),
+                    original_price_vnd=1_200_000,
+                    selling_price_vnd=200_000,
+                    source_type=SourceType.WORKER_HTML,
+                ),
+            )
+            await s.commit()
+
+            ref_prices = await _load_canonical_reference_prices(s, [c_target, c_churn])
+            assert ref_prices.get(c_target.id) == 1_200_000
+            assert ref_prices.get(c_churn.id) == 6_000_000
+
+            outlier_res = await resolve_listing_canonical(s, lid_outlier)
+            assert outlier_res is not None
+            assert outlier_res.veto_reason == "PRICE_RATIO_OUTLIER"
+
+
+async def test_entity_match_lifecycle_supersedes_prior_and_closes_stale_pending(tmp_path) -> None:
+    db_file = tmp_path / "em_lifecycle.db"
+    token = "tok-em-life"
+    app = create_app(database_url=f"sqlite+aiosqlite:///{db_file}", ext_ingest_token=token)
+
+    with TestClient(app) as client:
+        headers = {"Authorization": f"Bearer {token}"}
+        async with client.app.state.session_factory() as s:
+            c1 = CanonicalProduct(
+                slug="sony-wh-1000xm5",
+                name="Tai nghe Sony WH-1000XM5",
+                brand="Sony",
+                model_code="WH-1000XM5",
+                category="tech_appliance",
+                standard_unit="chiếc",
+                variant_key="base",
+                normalized_name="tai nghe sony wh-1000xm5",
+            )
+            c2 = CanonicalProduct(
+                slug="sony-wh-1000xm5-alt",
+                name="Tai nghe chụp tai Sony WH-1000XM5",
+                brand="Sony",
+                model_code="WH-1000XM5",
+                category="tech_appliance",
+                standard_unit="chiếc",
+                variant_key="base",
+                normalized_name="tai nghe chup tai sony wh-1000xm5",
+            )
+            s.add_all([c1, c2])
+            await s.flush()
+
+            lid_switch, _ = await upsert_listing_and_sku(
+                s,
+                platform="tiki",
+                platform_item_id="switch-1",
+                url="https://tiki.vn/sony-xm5-switch.html",
+                title="Tai nghe Sony WH-1000XM5 Màu Đen Bạc",
+            )
+            lid_drop, _ = await upsert_listing_and_sku(
+                s,
+                platform="fptshop",
+                platform_item_id="drop-1",
+                url="https://fptshop.com.vn/tai-nghe-sony-wh-1000xm5-drop",
+                title="Tai nghe Sony WH-1000XM5 Màu Đen Bạc",
+            )
+            lid_manual_rej, _ = await upsert_listing_and_sku(
+                s,
+                platform="cellphones",
+                platform_item_id="manrej-1",
+                url="https://cellphones.com.vn/tai-nghe-sony-xm5-manrej.html",
+                title="Tai nghe Sony WH-1000XM5 Màu Đen Bạc",
+            )
+
+            cand1 = EntityMatchCandidate(
+                listing_id=lid_switch,
+                candidate_canonical_id=c1.id,
+                match_score=0.82,
+                status="pending_review",
+            )
+            cand2 = EntityMatchCandidate(
+                listing_id=lid_switch,
+                candidate_canonical_id=c2.id,
+                match_score=0.80,
+                status="pending_review",
+            )
+            cand_manual_rej = EntityMatchCandidate(
+                listing_id=lid_manual_rej,
+                candidate_canonical_id=c1.id,
+                match_score=0.81,
+                status="rejected",
+                reviewed_by="ops-lead",
+            )
+            cand_manual_rej_c2 = EntityMatchCandidate(
+                listing_id=lid_manual_rej,
+                candidate_canonical_id=c2.id,
+                match_score=0.80,
+                status="rejected",
+                reviewed_by="ops-lead",
+            )
+            s.add_all([cand1, cand2, cand_manual_rej, cand_manual_rej_c2])
+            await s.commit()
+            cand1_id, cand2_id = cand1.id, cand2.id
+            c1_id, c2_id = c1.id, c2.id
+
+        # 1) Approving cand1 closes sibling cand2 as superseded
+        r1 = client.post(
+            f"/api/v1/platform/entity-matches/{cand1_id}/decision",
+            headers=headers,
+            json={"decision": "approved", "reviewed_by": "ops-1"},
+        )
+        assert r1.status_code == 200
+        # Approving cand2 later supersedes prior approved cand1 and updates listing link to c2
+        r2 = client.post(
+            f"/api/v1/platform/entity-matches/{cand2_id}/decision",
+            headers=headers,
+            json={"decision": "approved", "reviewed_by": "ops-2"},
+        )
+        assert r2.status_code == 200
+
+        async with client.app.state.session_factory() as s:
+            row1 = await s.get(EntityMatchCandidate, cand1_id)
+            row2 = await s.get(EntityMatchCandidate, cand2_id)
+            listing_sw = await s.get(TrackedListing, lid_switch)
+            assert row1 is not None and row1.status == "superseded"
+            assert row2 is not None and row2.status == "approved"
+            assert listing_sw is not None and listing_sw.canonical_product_id == c2_id
+            resolved = await resolve_listing_canonical(s, lid_switch)
+            assert resolved is not None and resolved.candidate_canonical_id == c2_id
+
+            # 2) Borderline pending_review row that later drops/vetoes closes out of pending_review
+            res_drop1 = await resolve_listing_canonical(s, lid_drop)
+            await s.commit()
+            assert res_drop1 is not None and res_drop1.decision == "pending_review"
+
+            drop_listing = await s.get(TrackedListing, lid_drop)
+            assert drop_listing is not None
+            drop_listing.title = "Tai nghe Sony WH-1000XM4 Màu Đen Bạc"
+            await s.commit()
+
+            res_drop2 = await resolve_listing_canonical(s, lid_drop)
+            await s.commit()
+            assert res_drop2 is not None and res_drop2.decision == "rejected"
+
+            drop_cands = (
+                await s.scalars(
+                    select(EntityMatchCandidate).where(EntityMatchCandidate.listing_id == lid_drop)
+                )
+            ).all()
+            assert drop_cands and all(c.status == "rejected" and c.reviewed_by is None for c in drop_cands)
+
+            # Manual rejection remains sticky even when title becomes exact match
+            man_listing = await s.get(TrackedListing, lid_manual_rej)
+            assert man_listing is not None
+            man_listing.title = "Tai nghe Sony WH-1000XM5"
+            await s.commit()
+            assert await resolve_listing_canonical(s, lid_manual_rej) is None
+            assert (await s.get(TrackedListing, lid_manual_rej)).canonical_product_id is None  # type: ignore[union-attr]
+
+        pending_resp = client.get("/api/v1/platform/entity-matches", headers=headers)
+        assert pending_resp.status_code == 200
+        pending_listing_ids = {item["listing_id"] for item in pending_resp.json()}
+        assert lid_switch not in pending_listing_ids
+        assert lid_drop not in pending_listing_ids
+        assert c1_id != c2_id
+
+
+def test_compaction_endpoint_rejects_invalid_calendar_dates_unconditionally(tmp_path) -> None:
+    db_file = tmp_path / "compact_val.db"
+    lake_dir = tmp_path / "lake"
+    token = "tok-compact-val"
+    app = create_app(database_url=f"sqlite+aiosqlite:///{db_file}", ext_ingest_token=token)
+    app.state.lake_root_dir = str(lake_dir)
+
+    with TestClient(app) as client:
+        headers = {"Authorization": f"Bearer {token}"}
+        r_bad_dt = client.post(
+            "/api/v1/platform/compaction/run",
+            headers=headers,
+            json={"dt": "2026-02-31"},
+        )
+        assert r_bad_dt.status_code == 400
+
+        r_bad_before = client.post(
+            "/api/v1/platform/compaction/run",
+            headers=headers,
+            json={"dt": "2026-12-10", "before_dt": "2026-02-31"},
+        )
+        assert r_bad_before.status_code == 400

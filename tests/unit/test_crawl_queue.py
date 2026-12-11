@@ -293,3 +293,127 @@ def test_normalize_domain_host_and_settings_defaults() -> None:
         Settings(worker_global_max_concurrency=0)
     with pytest.raises(ValidationError):
         Settings(db_statement_timeout_ms=10)
+
+
+async def test_claim_batch_prioritizes_half_open_probes_over_hot_normal_backlog(tmp_path) -> None:
+    engine = create_db_engine(f"sqlite+aiosqlite:///{tmp_path / 'q_probe_prio.db'}")
+    await init_db(engine)
+    sf = create_session_factory(engine)
+    q = PostgresCrawlQueue()
+    t0 = datetime(2026, 12, 12, 2, 0, tzinfo=UTC)
+
+    specs = [
+        CrawlJobSpec(
+            job_type="sku_refresh",
+            dedupe_key=f"hot:tiki:{i}",
+            listing_id=None,
+            platform="tiki",
+            domain_host="tiki.vn",
+            target_url=f"https://tiki.vn/hot-p{i}.html",
+            crawl_tier="hot",
+            priority=10,
+            scheduled_at=t0,
+        )
+        for i in range(25)
+    ]
+    specs.append(
+        CrawlJobSpec(
+            job_type="sku_refresh",
+            dedupe_key="cold:tgdd:probe",
+            listing_id=None,
+            platform="tgdd",
+            domain_host="www.thegioididong.com",
+            target_url="https://www.thegioididong.com/dtdd/cold-probe",
+            crawl_tier="cold",
+            priority=90,
+            scheduled_at=t0,
+        )
+    )
+
+    async with sf() as s:
+        assert await q.enqueue_batch(s, specs) == 26
+        claimed = await q.claim_batch(
+            s,
+            "worker-probe",
+            batch_size=5,
+            lease_sec=60,
+            half_open_domains={"thegioididong.com"},
+            now_utc=t0,
+        )
+        assert len(claimed) == 5
+        domains = [j.domain_host for j in claimed]
+        assert domains.count("thegioididong.com") == 1
+        assert domains.count("tiki.vn") == 4
+        await s.commit()
+    await engine.dispose()
+
+
+async def test_reap_expired_leases_ignores_concurrently_acked_jobs(tmp_path) -> None:
+    engine = create_db_engine(f"sqlite+aiosqlite:///{tmp_path / 'q_reap_race.db'}")
+    await init_db(engine)
+    sf = create_session_factory(engine)
+    q = PostgresCrawlQueue()
+    t0 = datetime(2026, 12, 12, 3, 0, tzinfo=UTC)
+
+    specs = [
+        CrawlJobSpec(
+            job_type="sku_refresh",
+            dedupe_key="race:requeue",
+            listing_id=None,
+            platform="tiki",
+            domain_host="tiki.vn",
+            target_url="https://tiki.vn/race-1.html",
+            crawl_tier="hot",
+            priority=10,
+            scheduled_at=t0,
+            max_attempts=3,
+        ),
+        CrawlJobSpec(
+            job_type="sku_refresh",
+            dedupe_key="race:dlq",
+            listing_id=None,
+            platform="tiki",
+            domain_host="tiki.vn",
+            target_url="https://tiki.vn/race-2.html",
+            crawl_tier="hot",
+            priority=10,
+            scheduled_at=t0,
+            max_attempts=1,
+        ),
+    ]
+
+    async with sf() as s:
+        assert await q.enqueue_batch(s, specs) == 2
+        claimed = await q.claim_batch(s, "w-fast", batch_size=5, lease_sec=60, now_utc=t0)
+        assert len(claimed) == 2
+        await s.commit()
+
+    class _ConcurrentAckSession:
+        def __init__(self, inner, queue_obj: PostgresCrawlQueue, job_ids: list[int]) -> None:
+            self._inner = inner
+            self._queue = queue_obj
+            self._job_ids = job_ids
+            self._triggered = False
+
+        async def execute(self, statement, *args, **kwargs):
+            res = await self._inner.execute(statement, *args, **kwargs)
+            if not self._triggered and "SELECT " in str(statement).upper():
+                self._triggered = True
+                for jid in self._job_ids:
+                    await self._queue.ack(self._inner, jid)
+            return res
+
+        def __getattr__(self, name: str):
+            return getattr(self._inner, name)
+
+    async with sf() as s:
+        wrapper = _ConcurrentAckSession(s, q, [j.id for j in claimed])
+        reaped = await q.reap_expired_leases(wrapper, now_utc=t0 + timedelta(seconds=61))  # type: ignore[arg-type]
+        assert reaped == {"requeued": 0, "dead_lettered": 0}
+        await s.commit()
+
+        statuses = (await s.scalars(select(CrawlJob.status).order_by(CrawlJob.id.asc()))).all()
+        assert statuses == ["done", "done"]
+        dl_rows = (await s.scalars(select(IngestDeadLetter.id))).all()
+        assert dl_rows == []
+    await engine.dispose()

@@ -210,25 +210,11 @@ class PostgresCrawlQueue:
             CrawlJob.scheduled_at,
         )
 
-        candidates = []
-        skip_for_normal = excl | half_open
-        normal_stmt = select(*cols).where(
-            CrawlJob.status == "queued",
-            CrawlJob.scheduled_at <= now,
-        )
-        if allowed_types is not None:
-            normal_stmt = normal_stmt.where(CrawlJob.job_type.in_(allowed_types))
-        if skip_for_normal:
-            normal_stmt = normal_stmt.where(CrawlJob.domain_host.notin_(sorted(skip_for_normal)))
-        normal_stmt = normal_stmt.order_by(
-            CrawlJob.priority.asc(), CrawlJob.scheduled_at.asc(), CrawlJob.id.asc()
-        ).limit(batch_size)
-        if is_pg:
-            normal_stmt = normal_stmt.with_for_update(skip_locked=True)
-        candidates.extend((await session.execute(normal_stmt)).all())
-
-        # Half-open domains get at most 1 probe job each so healthy domains are never starved
+        half_open_rows = []
+        # Half-open domains get priority for 1 probe job each before normal backlog claims remaining capacity
         for dom in sorted(half_open):
+            if len(half_open_rows) >= batch_size:
+                break
             ho_stmt = select(*cols).where(
                 CrawlJob.status == "queued",
                 CrawlJob.scheduled_at <= now,
@@ -241,14 +227,39 @@ class PostgresCrawlQueue:
             ).limit(1)
             if is_pg:
                 ho_stmt = ho_stmt.with_for_update(skip_locked=True)
-            candidates.extend((await session.execute(ho_stmt)).all())
+            row = (await session.execute(ho_stmt)).first()
+            if row is not None and _ensure_utc(row.scheduled_at) <= now:
+                half_open_rows.append(row)
 
-        due_rows = [r for r in candidates if _ensure_utc(r.scheduled_at) <= now]
+        normal_rows = []
+        remaining = batch_size - len(half_open_rows)
+        if remaining > 0:
+            skip_for_normal = excl | half_open
+            normal_stmt = select(*cols).where(
+                CrawlJob.status == "queued",
+                CrawlJob.scheduled_at <= now,
+            )
+            if allowed_types is not None:
+                normal_stmt = normal_stmt.where(CrawlJob.job_type.in_(allowed_types))
+            if skip_for_normal:
+                normal_stmt = normal_stmt.where(CrawlJob.domain_host.notin_(sorted(skip_for_normal)))
+            normal_stmt = normal_stmt.order_by(
+                CrawlJob.priority.asc(), CrawlJob.scheduled_at.asc(), CrawlJob.id.asc()
+            ).limit(remaining)
+            if is_pg:
+                normal_stmt = normal_stmt.with_for_update(skip_locked=True)
+            normal_rows = [
+                r
+                for r in (await session.execute(normal_stmt)).all()
+                if _ensure_utc(r.scheduled_at) <= now
+            ]
+
+        due_rows = [*half_open_rows, *normal_rows]
         if not due_rows:
             return []
 
         due_rows.sort(key=lambda r: (r.priority, _ensure_utc(r.scheduled_at), r.id))
-        selected = due_rows[:batch_size]
+        selected = due_rows
         selected_ids = [r.id for r in selected]
 
         claimed_id_rows = (
@@ -298,6 +309,80 @@ class PostgresCrawlQueue:
         )
         await session.flush()
 
+    async def _fail_or_requeue_job(
+        self,
+        session: AsyncSession,
+        *,
+        job_id: int,
+        attempt_count: int,
+        max_attempts: int,
+        platform: str,
+        target_url: str,
+        dedupe_key: str,
+        error_code: str,
+        source: str,
+        error_reason: str,
+        now: datetime,
+        retry_after_sec: int | None = None,
+    ) -> str:
+        next_attempt = int(attempt_count) + 1
+        clean_err = (error_code or "UNKNOWN")[:64]
+        if next_attempt >= int(max_attempts):
+            updated_id = await session.scalar(
+                update(CrawlJob)
+                .where(CrawlJob.id == job_id, CrawlJob.status == "leased")
+                .values(
+                    status="dead_letter",
+                    attempt_count=next_attempt,
+                    leased_until=None,
+                    leased_by=None,
+                    last_error_code=clean_err,
+                    updated_at=now,
+                )
+                .returning(CrawlJob.id)
+            )
+            if updated_id is None:
+                return "stale"
+            await record_dead_letter(
+                session,
+                source=source,
+                platform=platform,
+                error_reason=error_reason,
+                raw_payload=json.dumps(
+                    {
+                        "job_id": job_id,
+                        "dedupe_key": dedupe_key,
+                        "target_url": target_url,
+                    }
+                ),
+                error_code=clean_err,
+                job_id=job_id,
+            )
+            return "dead_letter"
+
+        delay = (
+            float(max(1, int(retry_after_sec)))
+            if retry_after_sec is not None
+            else _backoff_seconds(next_attempt)
+        )
+        updated_id = await session.scalar(
+            update(CrawlJob)
+            .where(CrawlJob.id == job_id, CrawlJob.status == "leased")
+            .values(
+                status="queued",
+                attempt_count=next_attempt,
+                scheduled_at=now + timedelta(seconds=delay),
+                leased_until=None,
+                leased_by=None,
+                last_error_code=clean_err,
+                updated_at=now,
+            )
+            .returning(CrawlJob.id)
+        )
+        if updated_id is None:
+            return "stale"
+        return "queued"
+
     async def nack(
         self,
         session: AsyncSession,
@@ -328,65 +413,25 @@ class PostgresCrawlQueue:
 
         next_attempt = int(row.attempt_count) + 1
         clean_err = (error_code or "UNKNOWN")[:64]
-        if next_attempt >= int(row.max_attempts):
-            updated_id = await session.scalar(
-                update(CrawlJob)
-                .where(CrawlJob.id == job_id, CrawlJob.status == "leased")
-                .values(
-                    status="dead_letter",
-                    attempt_count=next_attempt,
-                    leased_until=None,
-                    leased_by=None,
-                    last_error_code=clean_err,
-                    updated_at=now,
-                )
-                .returning(CrawlJob.id)
-            )
-            if updated_id is None:
-                return "stale"
-            await record_dead_letter(
-                session,
-                source="crawl_queue",
-                platform=row.platform,
-                error_reason=(
-                    f"Job {job_id} exhausted max_attempts ({next_attempt}/{row.max_attempts}): {clean_err}"
-                ),
-                raw_payload=json.dumps(
-                    {
-                        "job_id": job_id,
-                        "dedupe_key": row.dedupe_key,
-                        "target_url": row.target_url,
-                    }
-                ),
-                error_code=clean_err,
-                job_id=job_id,
-            )
+        outcome = await self._fail_or_requeue_job(
+            session,
+            job_id=job_id,
+            attempt_count=row.attempt_count,
+            max_attempts=row.max_attempts,
+            platform=row.platform,
+            target_url=row.target_url,
+            dedupe_key=row.dedupe_key,
+            error_code=clean_err,
+            source="crawl_queue",
+            error_reason=(
+                f"Job {job_id} exhausted max_attempts ({next_attempt}/{row.max_attempts}): {clean_err}"
+            ),
+            now=now,
+            retry_after_sec=retry_after_sec,
+        )
+        if outcome != "stale":
             await session.flush()
-            return "dead_letter"
-
-        delay = (
-            float(max(1, int(retry_after_sec)))
-            if retry_after_sec is not None
-            else _backoff_seconds(next_attempt)
-        )
-        updated_id = await session.scalar(
-            update(CrawlJob)
-            .where(CrawlJob.id == job_id, CrawlJob.status == "leased")
-            .values(
-                status="queued",
-                attempt_count=next_attempt,
-                scheduled_at=now + timedelta(seconds=delay),
-                leased_until=None,
-                leased_by=None,
-                last_error_code=clean_err,
-                updated_at=now,
-            )
-            .returning(CrawlJob.id)
-        )
-        if updated_id is None:
-            return "stale"
-        await session.flush()
-        return "queued"
+        return outcome
 
     async def reap_expired_leases(
         self,
@@ -418,54 +463,23 @@ class PostgresCrawlQueue:
         for row in rows:
             if row.leased_until is None or _ensure_utc(row.leased_until) >= now:
                 continue
-            next_attempt = int(row.attempt_count) + 1
             err_code = (row.last_error_code or "LEASE_EXPIRED")[:64]
-            if next_attempt >= int(row.max_attempts):
-                await session.execute(
-                    update(CrawlJob)
-                    .where(CrawlJob.id == row.id)
-                    .values(
-                        status="dead_letter",
-                        attempt_count=next_attempt,
-                        leased_until=None,
-                        leased_by=None,
-                        last_error_code=err_code,
-                        updated_at=now,
-                    )
-                )
-                await record_dead_letter(
-                    session,
-                    source="crawl_queue_reaper",
-                    platform=row.platform,
-                    error_reason=(
-                        f"Lease expired for job {row.id} at max_attempts={row.max_attempts}"
-                    ),
-                    raw_payload=json.dumps(
-                        {
-                            "job_id": row.id,
-                            "dedupe_key": row.dedupe_key,
-                            "target_url": row.target_url,
-                        }
-                    ),
-                    error_code=err_code,
-                    job_id=row.id,
-                )
+            outcome = await self._fail_or_requeue_job(
+                session,
+                job_id=row.id,
+                attempt_count=row.attempt_count,
+                max_attempts=row.max_attempts,
+                platform=row.platform,
+                target_url=row.target_url,
+                dedupe_key=row.dedupe_key,
+                error_code=err_code,
+                source="crawl_queue_reaper",
+                error_reason=f"Lease expired for job {row.id} at max_attempts={row.max_attempts}",
+                now=now,
+            )
+            if outcome == "dead_letter":
                 dead_lettered += 1
-            else:
-                delay = _backoff_seconds(next_attempt)
-                await session.execute(
-                    update(CrawlJob)
-                    .where(CrawlJob.id == row.id)
-                    .values(
-                        status="queued",
-                        attempt_count=next_attempt,
-                        scheduled_at=now + timedelta(seconds=delay),
-                        leased_until=None,
-                        leased_by=None,
-                        last_error_code=err_code,
-                        updated_at=now,
-                    )
-                )
+            elif outcome == "queued":
                 requeued += 1
 
         await session.flush()
