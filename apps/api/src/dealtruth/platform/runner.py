@@ -4,7 +4,7 @@ import asyncio
 import inspect
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Protocol
@@ -43,6 +43,7 @@ from dealtruth.platform.rate_limiter import AsyncDomainRateLimiter
 
 _WAF_HANDOFF_FAILURES = 2
 _RETAIL_WORKER_PLATFORMS = frozenset({Platform.TGDD, Platform.CELLPHONES, Platform.FPTSHOP})
+_HTTP_FETCH_JOB_TYPES: tuple[str, ...] = ("sku_refresh", "catalog_sitemap", "catalog_search")
 
 
 class ParseMetricHook(Protocol):
@@ -100,6 +101,7 @@ class AsyncCrawlRunner:
         global_max_concurrency: int = 8,
         lease_sec: int = 120,
         extractor_version: str = "v1",
+        job_types: Sequence[str] | None = _HTTP_FETCH_JOB_TYPES,
         on_snapshot: Callable[[CrawlSnapshotContract], None] | None = None,
         on_parse_metric: ParseMetricHook | None = None,
     ) -> None:
@@ -112,6 +114,7 @@ class AsyncCrawlRunner:
         self.global_max_concurrency = max(1, int(global_max_concurrency))
         self.lease_sec = max(1, int(lease_sec))
         self.extractor_version = extractor_version
+        self.job_types = tuple(job_types) if job_types is not None else None
         self.on_snapshot = on_snapshot
         self.on_parse_metric = on_parse_metric
 
@@ -277,6 +280,7 @@ class AsyncCrawlRunner:
                 lease_sec=self.lease_sec,
                 exclude_domains=blocked,
                 half_open_domains=half_open,
+                job_types=self.job_types,
                 now_utc=started_at,
             )
             for job in claimed_jobs:

@@ -187,7 +187,10 @@ from dealtruth.opp04_05 import (
     ensure_approved_opp05_offers,
 )
 from dealtruth.platform.contracts import classify_contract_error, ingest_request_to_contract
-from dealtruth.platform.extension_trust import evaluate_extension_snapshot
+from dealtruth.platform.extension_trust import (
+    evaluate_extension_snapshot,
+    record_corroborated_observation,
+)
 from dealtruth.research_eval import load_seed_watchlist_summary, run_benchmark_evaluation
 from dealtruth.vn_sale_calendar import is_campaign_day
 from dealtruth.worker.scheduler import WORKER_PLATFORMS, poll_worker_listings_once
@@ -446,6 +449,12 @@ async def ingest_snapshot(
             )
 
     await session.commit()
+    record_corroborated_observation(
+        session,
+        payload,
+        client_fingerprint_hash=fp_hash,
+        now_utc=req_now,
+    )
     return SnapshotIngestResponse(
         listing_id=listing_id,
         sku_id=sku_id,
@@ -485,6 +494,29 @@ async def ingest_dead_letter(
     )
     await session.commit()
     return {"status": "logged"}
+
+
+async def _refresh_gold_snapshot_for_sku(
+    session: AsyncSession,
+    sku_id: int,
+    listing_id: int,
+    canonical_product_id: int | None,
+) -> DealAnalysisResult | None:
+    history = await load_sku_observations(session, sku_id)
+    if not history:
+        return None
+    cur, prior, eval_ts = split_current_and_history(history)
+    peers = await load_peer_selling_prices(session, listing_id, sku_id)
+    cross = await load_cross_shop_quotes(session, canonical_product_id, listing_id)
+    analysis = evaluate_sku_deal(
+        cur,
+        prior,
+        now_ts=eval_ts,
+        listing_peer_selling_prices=peers,
+        cross_shop_quotes=cross,
+    )
+    await upsert_sku_deal_snapshot(session, sku_id, analysis, eval_ts)
+    return analysis
 
 
 @router.post("/api/v1/backfill/import", response_model=BackfillImportResponse)
@@ -554,19 +586,14 @@ async def import_backfill(
         await record_observation_interval(session, payload.sku_id, obs)
     await session.commit()
 
-    history = await load_sku_observations(session, payload.sku_id)
-    analysis: DealAnalysisResult | None = None
-    if history:
-        cur, prior, eval_ts = split_current_and_history(history)
-        listing_obj = await session.get(TrackedListing, sku_obj.listing_id)
-        peers = await load_peer_selling_prices(session, sku_obj.listing_id, sku_obj.id)
-        cross = await load_cross_shop_quotes(
-            session, listing_obj.canonical_product_id if listing_obj else None, sku_obj.listing_id
-        )
-        analysis = evaluate_sku_deal(
-            cur, prior, now_ts=eval_ts, listing_peer_selling_prices=peers, cross_shop_quotes=cross
-        )
-        await upsert_sku_deal_snapshot(session, payload.sku_id, analysis, eval_ts)
+    listing_obj = await session.get(TrackedListing, sku_obj.listing_id)
+    analysis = await _refresh_gold_snapshot_for_sku(
+        session,
+        payload.sku_id,
+        sku_obj.listing_id,
+        listing_obj.canonical_product_id if listing_obj else None,
+    )
+    if analysis is not None:
         await session.commit()
 
     return BackfillImportResponse(
@@ -1257,7 +1284,7 @@ async def seed_demo_watchlist(
     )
 
     # 1a. Shopee Mall genuine deep deal (normal 4.290k -> 12.12 selling 3.890k - voucher 300k = 3.590k)
-    _, sku_ap4_shp = await upsert_listing_and_sku(
+    lid_ap4_shp, sku_ap4_shp = await upsert_listing_and_sku(
         session,
         platform="shopee",
         platform_item_id="demo-ap4-shp",
@@ -1309,7 +1336,7 @@ async def seed_demo_watchlist(
     )
 
     # 1b. CellphoneS conditional mask demo (shows 3.790k with VNPay/Thu cũ)
-    _, sku_ap4_cps = await upsert_listing_and_sku(
+    lid_ap4_cps, sku_ap4_cps = await upsert_listing_and_sku(
         session,
         platform="cellphones",
         platform_item_id="demo-ap4-cps",
@@ -1350,7 +1377,7 @@ async def seed_demo_watchlist(
         category="cosmetics_fmcg",
         standard_unit="tuýp 40ml",
     )
-    _, sku_lrp = await upsert_listing_and_sku(
+    lid_lrp, sku_lrp = await upsert_listing_and_sku(
         session,
         platform="lazada",
         platform_item_id="demo-lrp-laz",
@@ -1400,7 +1427,7 @@ async def seed_demo_watchlist(
         category="tech_appliance",
         standard_unit="chiếc",
     )
-    _, sku_anker = await upsert_listing_and_sku(
+    lid_anker, sku_anker = await upsert_listing_and_sku(
         session,
         platform="tiki",
         platform_item_id="demo-anker-tiki",
@@ -1445,6 +1472,14 @@ async def seed_demo_watchlist(
             source_type=SourceType.WORKER_API,
         ),
     )
+
+    for demo_sid, demo_lid, demo_cid in (
+        (sku_ap4_shp, lid_ap4_shp, canon_ap4),
+        (sku_ap4_cps, lid_ap4_cps, canon_ap4),
+        (sku_lrp, lid_lrp, canon_lrp),
+        (sku_anker, lid_anker, canon_anker),
+    ):
+        await _refresh_gold_snapshot_for_sku(session, demo_sid, demo_lid, demo_cid)
 
     await session.commit()
     return {"status": "seeded", "skus_created": [sku_ap4_shp, sku_ap4_cps, sku_lrp, sku_anker]}
@@ -1494,6 +1529,10 @@ async def _persist_fetched_sku(
     if sku_obj is not None:
         sku_obj.watch_active = True
     await record_observation_interval(session, sku_id, chosen.observation)
+    effective_canon_id = (
+        listing_obj.canonical_product_id if listing_obj is not None else canonical_product_id
+    )
+    await _refresh_gold_snapshot_for_sku(session, sku_id, listing_id, effective_canon_id)
     return listing_id, sku_id
 
 
@@ -1720,6 +1759,9 @@ async def poll_single_sku_now(
         listing_obj.shop_name = chosen.shop_name
 
     await record_observation_interval(session, sku_obj.id, chosen.observation)
+    await _refresh_gold_snapshot_for_sku(
+        session, sku_obj.id, listing_obj.id, listing_obj.canonical_product_id
+    )
     await session.commit()
     bd = calculate_price_layers(chosen.observation)
     return SkuPollResponse(
@@ -1765,6 +1807,7 @@ async def seed_live_catalog(
                 ).all()
             )
             if demo_sku_ids:
+                await session.execute(delete(SkuDealSnapshot).where(SkuDealSnapshot.sku_id.in_(demo_sku_ids)))
                 await session.execute(delete(AlertEvent).where(AlertEvent.sku_id.in_(demo_sku_ids)))
                 await session.execute(delete(PriceInterval).where(PriceInterval.sku_id.in_(demo_sku_ids)))
                 await session.execute(delete(TrackedSku).where(TrackedSku.id.in_(demo_sku_ids)))
@@ -2154,6 +2197,7 @@ async def track_compared_items(
 
     now_ts = datetime.now(UTC)
     sku_ids: list[int] = []
+    tracked_meta: list[tuple[int, int, int | None]] = []
     for item, parsed in parsed_items:
         if shared_canon_id is not None:
             canon_id = shared_canon_id
@@ -2224,6 +2268,10 @@ async def track_compared_items(
             sku_obj.watch_active = True
         await record_observation_interval(session, sku_id, obs)
         sku_ids.append(sku_id)
+        tracked_meta.append((sku_id, listing_id, canon_id))
+
+    for s_id, l_id, c_id in tracked_meta:
+        await _refresh_gold_snapshot_for_sku(session, s_id, l_id, c_id)
 
     await session.commit()
     return CompareTrackResponse(

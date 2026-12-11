@@ -21,8 +21,8 @@ _SPIKE_ANOMALY_RATIO = 4.00  # > 300% increase vs 30d median
 _MAX_TRACKED_SKUS = 5_000
 _MAX_ENTRIES_PER_SKU = 16
 
-# Bounded in-memory index of recent client fingerprints per DB+SKU to detect cross-client corroboration
-# without storing raw IPs or modifying Silver interval schema.
+# Bounded in-memory index of persisted client observations per DB+SKU to detect cross-client
+# corroboration without storing raw IPs or modifying Silver interval schema.
 _RECENT_CLIENT_OBSERVATIONS: dict[tuple[str, str, str, str], list[tuple[datetime, int, str]]] = {}
 
 
@@ -43,24 +43,37 @@ def _db_identity(session: AsyncSession) -> str:
     return str(url) if url is not None else str(id(bind))
 
 
-def _record_client_observation(
-    sku_key: tuple[str, str, str, str],
-    obs_ts: datetime,
-    selling_price_vnd: int,
+def record_corroborated_observation(
+    session: AsyncSession,
+    req: SnapshotIngestRequest,
+    *,
     client_fingerprint_hash: str,
-    ref_now: datetime,
+    now_utc: datetime | None = None,
 ) -> None:
+    """Record a validated and persisted extension observation into the cross-client cache."""
     if not client_fingerprint_hash:
         return
+    ref_now = _ensure_utc(now_utc) if now_utc is not None else datetime.now(UTC)
+    obs_ts = _ensure_utc(req.observed_at) if req.observed_at is not None else ref_now
     cutoff = ref_now - timedelta(hours=25)
-    entries = [
-        e for e in _RECENT_CLIENT_OBSERVATIONS.get(sku_key, []) if e[0] >= cutoff
-    ]
-    entries.append((obs_ts, int(selling_price_vnd), client_fingerprint_hash))
+    if obs_ts < cutoff:
+        return
+
+    sku_key = (
+        _db_identity(session),
+        req.platform.value,
+        req.platform_item_id,
+        req.platform_sku_id,
+    )
+    entries = [e for e in _RECENT_CLIENT_OBSERVATIONS.get(sku_key, []) if e[0] >= cutoff]
+    entries.append((obs_ts, int(req.selling_price_vnd), client_fingerprint_hash))
     if len(entries) > _MAX_ENTRIES_PER_SKU:
         entries = entries[-_MAX_ENTRIES_PER_SKU:]
 
-    if sku_key not in _RECENT_CLIENT_OBSERVATIONS and len(_RECENT_CLIENT_OBSERVATIONS) >= _MAX_TRACKED_SKUS:
+    if (
+        sku_key not in _RECENT_CLIENT_OBSERVATIONS
+        and len(_RECENT_CLIENT_OBSERVATIONS) >= _MAX_TRACKED_SKUS
+    ):
         oldest_key = next(iter(_RECENT_CLIENT_OBSERVATIONS))
         del _RECENT_CLIENT_OBSERVATIONS[oldest_key]
     _RECENT_CLIENT_OBSERVATIONS[sku_key] = entries
@@ -147,7 +160,8 @@ async def evaluate_extension_snapshot(
     has_worker_corr = any(
         iv.source_type in (SourceType.WORKER_API.value, SourceType.WORKER_HTML.value)
         and iv.selling_price_vnd > 0
-        and abs((obs_ts - _ensure_utc(iv.last_confirmed_at)).total_seconds()) <= _CORROBORATION_WINDOW_SEC
+        and abs((obs_ts - _ensure_utc(iv.last_confirmed_at)).total_seconds())
+        <= _CORROBORATION_WINDOW_SEC
         and abs(req.selling_price_vnd - iv.selling_price_vnd)
         <= _CORROBORATION_TOLERANCE * iv.selling_price_vnd
         for iv in intervals
@@ -160,16 +174,7 @@ async def evaluate_extension_snapshot(
         and abs(req.selling_price_vnd - entry_price) <= _CORROBORATION_TOLERANCE * entry_price
         for entry_ts, entry_price, entry_fp in mem_entries
     )
-    has_untracked_ext_corr = (not mem_entries) and any(
-        iv.source_type == SourceType.EXTENSION_CAPTURE.value
-        and float(iv.source_confidence) >= 0.85
-        and iv.selling_price_vnd > 0
-        and abs((obs_ts - _ensure_utc(iv.last_confirmed_at)).total_seconds()) <= _CORROBORATION_WINDOW_SEC
-        and abs(req.selling_price_vnd - iv.selling_price_vnd)
-        <= _CORROBORATION_TOLERANCE * iv.selling_price_vnd
-        for iv in intervals
-    )
-    has_corroboration = has_worker_corr or has_other_client_mem or has_untracked_ext_corr
+    has_corroboration = has_worker_corr or has_other_client_mem
 
     clean_prices = [
         int(iv.selling_price_vnd)
@@ -184,9 +189,6 @@ async def evaluate_extension_snapshot(
             req.selling_price_vnd < med_30d * _DROP_ANOMALY_RATIO
             or req.selling_price_vnd > med_30d * _SPIKE_ANOMALY_RATIO
         ):
-            _record_client_observation(
-                sku_mem_key, obs_ts, req.selling_price_vnd, client_fingerprint_hash, ref_now
-            )
             return TrustEvaluation(
                 accepted=True,
                 source_confidence=0.30,
@@ -202,9 +204,6 @@ async def evaluate_extension_snapshot(
             quarantine_reason=None,
         )
 
-    _record_client_observation(
-        sku_mem_key, obs_ts, req.selling_price_vnd, client_fingerprint_hash, ref_now
-    )
     if has_corroboration:
         return TrustEvaluation(
             accepted=True,

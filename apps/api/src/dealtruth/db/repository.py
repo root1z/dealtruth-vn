@@ -314,6 +314,8 @@ async def record_observation_interval(
                     if ts_end > prev_valid_to:
                         prev_obj.valid_to = ts_end
                     prev_obj.last_confirmed_at = ts
+                    if conf > float(prev_obj.source_confidence):
+                        prev_obj.source_confidence = conf
                     await session.flush()
                     return prev_obj.id
                 if ts <= prev_valid_to:

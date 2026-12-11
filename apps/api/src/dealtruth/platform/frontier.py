@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from urllib.robotparser import RobotFileParser
 
 import httpx
-from sqlalchemy import case, func, or_, select, update
+from sqlalchemy import case, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealtruth.adapters.discovery import parse_product_url, search_tiki_catalog
@@ -102,6 +102,12 @@ async def enqueue_due_listings(
         (TrackedListing.crawl_tier == CrawlTier.WARM.value, 2),
         else_=3,
     )
+    active_sku_exists = exists(
+        select(TrackedSku.id).where(
+            TrackedSku.listing_id == TrackedListing.id,
+            TrackedSku.watch_active.is_(True),
+        )
+    )
     due_rows = (
         await session.execute(
             select(
@@ -116,6 +122,7 @@ async def enqueue_due_listings(
             .where(
                 TrackedListing.poll_mode == "worker_24x7",
                 TrackedListing.platform.in_(sorted(_ALLOWED_WORKER_PLATFORMS)),
+                active_sku_exists,
                 or_(
                     TrackedListing.next_poll_at.is_(None),
                     TrackedListing.next_poll_at <= now,
@@ -209,11 +216,13 @@ async def enqueue_due_listings(
     is_campaign = is_campaign_day(now)
     bucket = f"{now.strftime('%Y%m%d%H')}{(now.minute // 5) * 5:02d}"
     job_specs: list[CrawlJobSpec] = []
+    ids_by_tier: dict[CrawlTier, list[int]] = {}
+    missing_host_by_host: dict[str, list[int]] = {}
 
     for r in eligible_rows:
         skus = sku_meta_by_listing.get(r.id, [])
         active_skus = [s for s in skus if s.watch_active]
-        if skus and not active_skus:
+        if not active_skus:
             continue
 
         host = normalize_domain_host(r.domain_host or r.url)
@@ -251,7 +260,6 @@ async def enqueue_due_listings(
             except ValueError:
                 tier = CrawlTier.WARM
 
-        next_poll = compute_next_poll_at(tier, now)
         job_specs.append(
             CrawlJobSpec(
                 job_type="sku_refresh",
@@ -266,19 +274,29 @@ async def enqueue_due_listings(
                 payload_json={"platform_item_id": r.platform_item_id},
             )
         )
-        await session.execute(
-            update(TrackedListing)
-            .where(TrackedListing.id == r.id)
-            .values(
-                crawl_tier=tier.value,
-                next_poll_at=next_poll,
-                domain_host=host,
-            )
-            .execution_options(synchronize_session="fetch")
-        )
+        ids_by_tier.setdefault(tier, []).append(r.id)
+        if not (r.domain_host or "").strip():
+            missing_host_by_host.setdefault(host, []).append(r.id)
 
     if not job_specs:
         return 0
+
+    for tier, tier_ids in ids_by_tier.items():
+        next_poll = compute_next_poll_at(tier, now)
+        await session.execute(
+            update(TrackedListing)
+            .where(TrackedListing.id.in_(tier_ids))
+            .values(crawl_tier=tier.value, next_poll_at=next_poll)
+            .execution_options(synchronize_session="fetch")
+        )
+
+    for host, host_ids in missing_host_by_host.items():
+        await session.execute(
+            update(TrackedListing)
+            .where(TrackedListing.id.in_(host_ids))
+            .values(domain_host=host)
+            .execution_options(synchronize_session="fetch")
+        )
 
     inserted = await queue.enqueue_batch(session, job_specs)
     await session.flush()

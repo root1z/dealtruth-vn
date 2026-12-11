@@ -4,12 +4,15 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
+from dealtruth.adapters.base import AdapterFetchResult, AdapterSkuPayload, FetchStatus
 from dealtruth.adapters.discovery import DiscoveredProduct
 from dealtruth.db.repository import upsert_listing_and_sku
 from dealtruth.db.schema import CrawlJob, TrackedListing, TrackedSku
 from dealtruth.db.session import create_db_engine, create_session_factory, init_db
-from dealtruth.engine.models import Platform
+from dealtruth.engine.models import Platform, PriceObservation, SourceType
 from dealtruth.platform import frontier as frontier_mod
+from dealtruth.platform import runner as runner_mod
+from dealtruth.platform.circuit_breaker import DomainCircuitBreaker
 from dealtruth.platform.frontier import (
     CrawlTier,
     DiscoveryFeeder,
@@ -18,6 +21,8 @@ from dealtruth.platform.frontier import (
     enqueue_due_listings,
 )
 from dealtruth.platform.queue import PostgresCrawlQueue
+from dealtruth.platform.rate_limiter import AsyncDomainRateLimiter
+from dealtruth.platform.runner import AsyncCrawlRunner
 from dealtruth.worker.scheduler import _frontier_enqueue_job, _lease_reaper_job
 
 
@@ -227,5 +232,89 @@ async def test_discovery_feeder_tiki_queries_and_shopee_affiliate_offers(tmp_pat
         # Smoke-check scheduler job wrappers run cleanly
         assert await _frontier_enqueue_job(sf) == 0
         assert await _lease_reaper_job(sf) == {"requeued": 0, "dead_lettered": 0}
+
+        # AsyncCrawlRunner processes catalog_search but skips affiliate_feed so Shopee offers never dead-letter
+        async def fake_tiki_product(item_id: str, url: str = "", client=None) -> AdapterFetchResult:
+            return AdapterFetchResult(
+                status=FetchStatus.OK,
+                skus=[
+                    AdapterSkuPayload(
+                        platform=Platform.TIKI,
+                        platform_item_id=item_id,
+                        platform_sku_id="default",
+                        title="Tai nghe Sony WH-1000XM5",
+                        url=url or f"https://tiki.vn/p{item_id}.html",
+                        observation=PriceObservation(
+                            valid_from=now_utc,
+                            original_price_vnd=6_990_000,
+                            selling_price_vnd=5_490_000,
+                            source_type=SourceType.WORKER_API,
+                        ),
+                    )
+                ],
+            )
+
+        monkeypatch.setattr(runner_mod, "fetch_tiki_product", fake_tiki_product)
+        async with AsyncCrawlRunner(
+            sf,
+            queue,
+            AsyncDomainRateLimiter(),
+            DomainCircuitBreaker(),
+        ) as runner:
+            batch_stats = await runner.run_batch_once("w-test", batch_size=10, now_utc=now_utc)
+        assert batch_stats["claimed"] == 1
+        assert batch_stats["ok"] == 1
+        async with sf() as s:
+            aff_status = await s.scalar(
+                select(CrawlJob.status).where(CrawlJob.job_type == "affiliate_feed")
+            )
+            assert aff_status == "queued"
+    finally:
+        await engine.dispose()
+
+
+async def test_enqueue_due_listings_does_not_starve_active_behind_inactive_skus(tmp_path) -> None:
+    engine = create_db_engine(f"sqlite+aiosqlite:///{tmp_path / 'frontier_starve.db'}")
+    await init_db(engine)
+    sf = create_session_factory(engine)
+    queue = PostgresCrawlQueue()
+    normal_utc = datetime(2026, 12, 8, 3, 0, tzinfo=UTC)
+
+    try:
+        async with sf() as s:
+            # Seed 5 inactive listings first (lower IDs, next_poll_at=None)
+            for idx in range(5):
+                _, sid = await upsert_listing_and_sku(
+                    s,
+                    platform="tiki",
+                    platform_item_id=f"inactive-{idx}",
+                    url=f"https://tiki.vn/inactive-p{idx}.html",
+                    title=f"Inactive {idx}",
+                    poll_mode="worker_24x7",
+                )
+                sku = await s.get(TrackedSku, sid)
+                assert sku is not None
+                sku.watch_active = False
+
+            # Seed 1 active listing after them
+            active_lid, _ = await upsert_listing_and_sku(
+                s,
+                platform="tiki",
+                platform_item_id="active-999",
+                url="https://tiki.vn/active-p999.html",
+                title="Active Item",
+                poll_mode="worker_24x7",
+            )
+            await s.commit()
+
+        # With limit=2, active listing must NOT be starved behind the 5 inactive listings
+        async with sf() as s:
+            enqueued = await enqueue_due_listings(s, queue, now_utc=normal_utc, limit=2)
+            assert enqueued == 1
+            await s.commit()
+
+        async with sf() as s:
+            job_lids = list((await s.scalars(select(CrawlJob.listing_id))).all())
+            assert job_lids == [active_lid]
     finally:
         await engine.dispose()

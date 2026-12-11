@@ -173,7 +173,7 @@ def test_ingest_request_to_contract_clock_skew_opt_in() -> None:
     assert historical_contract.observed_at == datetime(2025, 1, 15, 8, 0, tzinfo=UTC)
     assert historical_contract.source_type == SourceType.EXTENSION_CAPTURE
 
-    # strict_clock_skew=True rejects >30d old or >+300s future timestamps
+    # strict_clock_skew=True rejects >30d old or >+600s future timestamps, while accepting <= +600s
     with pytest.raises(ValueError):
         ingest_request_to_contract(
             historical_req,
@@ -182,7 +182,16 @@ def test_ingest_request_to_contract_clock_skew_opt_in() -> None:
             strict_clock_skew=True,
         )
 
-    future_req = historical_req.model_copy(update={"observed_at": now + timedelta(seconds=301)})
+    accepted_450_req = historical_req.model_copy(update={"observed_at": now + timedelta(seconds=450)})
+    accepted_450_contract = ingest_request_to_contract(
+        accepted_450_req,
+        source_confidence=0.85,
+        now_utc=now,
+        strict_clock_skew=True,
+    )
+    assert accepted_450_contract.observed_at == now + timedelta(seconds=450)
+
+    future_req = historical_req.model_copy(update={"observed_at": now + timedelta(seconds=601)})
     with pytest.raises(ValueError):
         ingest_request_to_contract(
             future_req,

@@ -17,6 +17,7 @@ from dealtruth.db.repository import (
 from dealtruth.db.schema import (
     CrawlJob,
     IngestDeadLetter,
+    PriceInterval,
     SkuDealSnapshot,
     TrackedListing,
 )
@@ -29,7 +30,10 @@ from dealtruth.engine.models import (
     SourceType,
     TrapCode,
 )
-from dealtruth.platform.extension_trust import evaluate_extension_snapshot
+from dealtruth.platform.extension_trust import (
+    evaluate_extension_snapshot,
+    record_corroborated_observation,
+)
 from dealtruth.platform.frontier import DiscoveryFeeder
 from dealtruth.platform.queue import PostgresCrawlQueue
 from dealtruth.worker import scheduler
@@ -128,6 +132,9 @@ async def test_extension_trust_rejects_domain_mismatch_and_quarantines_uncorrobo
             assert res3.source_confidence == 0.30
             assert res3.suppress_instant_alert is True
             assert res3.quarantine_reason == "PRICE_ANOMALY_QUARANTINE"
+            record_corroborated_observation(
+                s, crash_req, client_fingerprint_hash="fp-client-1", now_utc=now
+            )
 
             # Same client retrying the crash price must NOT self-corroborate
             res3_same = await evaluate_extension_snapshot(
@@ -150,6 +157,85 @@ async def test_extension_trust_rejects_domain_mismatch_and_quarantines_uncorrobo
             assert res4.source_confidence == 0.95
             assert res4.suppress_instant_alert is False
             assert res4.quarantine_reason is None
+
+            # 5) DB worker_api corroboration remains active even when mem_entries is non-empty,
+            #    while DB extension_capture alone (empty mem_entries) must NOT self-corroborate
+            _, worker_sid = await upsert_listing_and_sku(
+                s,
+                platform="tiki",
+                platform_item_id="300001",
+                url="https://tiki.vn/worker-corr-p300001.html",
+                title="Worker Corroborated Product",
+                poll_mode="worker_24x7",
+                platform_sku_id="sku-wc",
+            )
+            await record_observation_interval(
+                s,
+                worker_sid,
+                PriceObservation(
+                    valid_from=now - timedelta(hours=1),
+                    original_price_vnd=6_000_000,
+                    selling_price_vnd=5_000_000,
+                    source_type=SourceType.WORKER_API,
+                    source_confidence=1.0,
+                ),
+            )
+            worker_req = SnapshotIngestRequest(
+                platform=Platform.TIKI,
+                platform_item_id="300001",
+                platform_sku_id="sku-wc",
+                title="Worker Corroborated Product",
+                url="https://tiki.vn/worker-corr-p300001.html",
+                original_price_vnd=6_000_000,
+                selling_price_vnd=5_000_000,
+                observed_at=now,
+            )
+            # Populate mem_entries with a non-matching price from the same client
+            record_corroborated_observation(
+                s,
+                worker_req.model_copy(update={"selling_price_vnd": 6_000_000}),
+                client_fingerprint_hash="fp-same",
+                now_utc=now - timedelta(minutes=30),
+            )
+            res_worker = await evaluate_extension_snapshot(
+                s, worker_req, client_fingerprint_hash="fp-same", now_utc=now, strict_clock_skew=True
+            )
+            assert res_worker.source_confidence == 0.95
+
+            _, ext_only_sid = await upsert_listing_and_sku(
+                s,
+                platform="shopee",
+                platform_item_id="88201679.555555",
+                url="https://shopee.vn/ext-only-i.88201679.555555",
+                title="Ext Self Corr Guard",
+                poll_mode="extension_only",
+                platform_sku_id="sku-ext-only",
+            )
+            await record_observation_interval(
+                s,
+                ext_only_sid,
+                PriceObservation(
+                    valid_from=now - timedelta(hours=1),
+                    original_price_vnd=6_000_000,
+                    selling_price_vnd=5_000_000,
+                    source_type=SourceType.EXTENSION_CAPTURE,
+                    source_confidence=0.85,
+                ),
+            )
+            ext_only_req = SnapshotIngestRequest(
+                platform=Platform.SHOPEE,
+                platform_item_id="88201679.555555",
+                platform_sku_id="sku-ext-only",
+                title="Ext Self Corr Guard",
+                url="https://shopee.vn/ext-only-i.88201679.555555",
+                original_price_vnd=6_000_000,
+                selling_price_vnd=5_000_000,
+                observed_at=now,
+            )
+            res_no_self = await evaluate_extension_snapshot(
+                s, ext_only_req, client_fingerprint_hash="fp-same", now_utc=now, strict_clock_skew=True
+            )
+            assert res_no_self.source_confidence == 0.85
     finally:
         await engine.dispose()
 
@@ -175,7 +261,7 @@ async def test_extension_trust_rejects_domain_mismatch_and_quarantines_uncorrobo
         )
         assert r_bad_dom.status_code == 422
 
-        # Live extension with >600s skew -> 422 + DLQ TIMESTAMP_SKEW
+        # Live extension with >600s skew (+605s and -30m) -> 422 + DLQ TIMESTAMP_SKEW
         r_skew = client.post(
             "/api/v1/ingest/snapshot",
             headers=ext_headers,
@@ -191,7 +277,38 @@ async def test_extension_trust_rejects_domain_mismatch_and_quarantines_uncorrobo
         )
         assert r_skew.status_code == 422
 
-        # Seed 30d history (10M) for HTTP anomaly quarantine & cross-client corroboration test
+        r_skew_future_bad = client.post(
+            "/api/v1/ingest/snapshot",
+            headers=ext_headers,
+            json={
+                "platform": "shopee",
+                "platform_item_id": "88201679.111",
+                "title": "Test Future Skew Bad",
+                "url": "https://shopee.vn/item-i.88201679.111",
+                "original_price_vnd": 500_000,
+                "selling_price_vnd": 400_000,
+                "observed_at": (datetime.now(UTC) + timedelta(seconds=605)).isoformat(),
+            },
+        )
+        assert r_skew_future_bad.status_code == 422
+
+        # Live extension with +450s future skew (<= 600s) -> aligned and accepted (200)
+        r_skew_450_ok = client.post(
+            "/api/v1/ingest/snapshot",
+            headers=ext_headers,
+            json={
+                "platform": "shopee",
+                "platform_item_id": "88201679.112",
+                "title": "Test Future Skew 450s OK",
+                "url": "https://shopee.vn/item-i.88201679.112",
+                "original_price_vnd": 500_000,
+                "selling_price_vnd": 400_000,
+                "observed_at": (datetime.now(UTC) + timedelta(seconds=450)).isoformat(),
+            },
+        )
+        assert r_skew_450_ok.status_code == 200
+
+        # Seed 30d history (10M) for HTTP anomaly quarantine, 422 cache isolation, and identical-price upgrade
         live_now = datetime.now(UTC)
         async with client.app.state.session_factory() as s:
             http_lid, http_sid = await upsert_listing_and_sku(
@@ -218,7 +335,26 @@ async def test_extension_trust_rejects_domain_mismatch_and_quarantines_uncorrobo
                 )
             await s.commit()
 
-        # Client 1 sends crash price (3M vs 10M) -> accepted with 0.30, alert suppressed, audit DLQ recorded
+        # Client 0 sends crash price with invalid pack_quantity=600 -> rejected 422 by contract validator;
+        # must NOT pollute _RECENT_CLIENT_OBSERVATIONS!
+        r_rejected_contract = client.post(
+            "/api/v1/ingest/snapshot",
+            headers={**ext_headers, "X-Forwarded-For": "203.0.113.5", "User-Agent": "ClientZero/1.0"},
+            json={
+                "platform": "shopee",
+                "platform_item_id": "88201679.777777",
+                "platform_sku_id": "sku-http",
+                "title": "Laptop HTTP Trust Test",
+                "url": "https://shopee.vn/laptop-i.88201679.777777",
+                "pack_quantity": 600.0,
+                "original_price_vnd": 12_000_000,
+                "selling_price_vnd": 3_000_000,
+                "observed_at": live_now.isoformat(),
+            },
+        )
+        assert r_rejected_contract.status_code == 422
+
+        # Client 1 sends crash price (3M vs 10M) -> still quarantined at 0.30 (not corroborated by rejected Client 0!)
         r_crash = client.post(
             "/api/v1/ingest/snapshot",
             headers={**ext_headers, "X-Forwarded-For": "203.0.113.10", "User-Agent": "ClientOne/1.0"},
@@ -230,7 +366,7 @@ async def test_extension_trust_rejects_domain_mismatch_and_quarantines_uncorrobo
                 "url": "https://shopee.vn/laptop-i.88201679.777777",
                 "original_price_vnd": 12_000_000,
                 "selling_price_vnd": 3_000_000,
-                "observed_at": live_now.isoformat(),
+                "observed_at": (live_now + timedelta(seconds=20)).isoformat(),
             },
         )
         assert r_crash.status_code == 200
@@ -240,7 +376,7 @@ async def test_extension_trust_rejects_domain_mismatch_and_quarantines_uncorrobo
             l_crash = await s.get(TrackedListing, http_lid)
             assert l_crash is not None and l_crash.source_trust_score == 0.30
 
-        # Client 2 (different fingerprint) confirms 3.03M within ±2% -> boosted to 0.95
+        # Client 2 (different fingerprint) confirms IDENTICAL 3_000_000 price -> PriceInterval.source_confidence upgrades 0.30 -> 0.95
         r_corr = client.post(
             "/api/v1/ingest/snapshot",
             headers={**ext_headers, "X-Forwarded-For": "203.0.113.20", "User-Agent": "ClientTwo/1.0"},
@@ -251,7 +387,7 @@ async def test_extension_trust_rejects_domain_mismatch_and_quarantines_uncorrobo
                 "title": "Laptop HTTP Trust Test",
                 "url": "https://shopee.vn/laptop-i.88201679.777777",
                 "original_price_vnd": 12_000_000,
-                "selling_price_vnd": 3_030_000,
+                "selling_price_vnd": 3_000_000,
                 "observed_at": (live_now + timedelta(seconds=60)).isoformat(),
             },
         )
@@ -259,13 +395,26 @@ async def test_extension_trust_rejects_domain_mismatch_and_quarantines_uncorrobo
         async with client.app.state.session_factory() as s:
             l_corr = await s.get(TrackedListing, http_lid)
             assert l_corr is not None and l_corr.source_trust_score == 0.95
+            latest_conf = await s.scalar(
+                select(PriceInterval.source_confidence)
+                .where(PriceInterval.sku_id == http_sid)
+                .order_by(PriceInterval.last_confirmed_at.desc())
+                .limit(1)
+            )
+            assert latest_conf == 0.95
 
     engine_check = create_db_engine(f"sqlite+aiosqlite:///{db_file}")
     try:
         sf_check = create_session_factory(engine_check)
         async with sf_check() as s:
             codes = list((await s.scalars(select(IngestDeadLetter.error_code).order_by(IngestDeadLetter.id.asc()))).all())
-            assert codes == ["DOMAIN_PLATFORM_MISMATCH", "TIMESTAMP_SKEW", "PRICE_ANOMALY_QUARANTINE"]
+            assert codes == [
+                "DOMAIN_PLATFORM_MISMATCH",
+                "TIMESTAMP_SKEW",
+                "TIMESTAMP_SKEW",
+                "CONTRACT_VALIDATION_ERROR",
+                "PRICE_ANOMALY_QUARANTINE",
+            ]
     finally:
         await engine_check.dispose()
 
@@ -537,3 +686,83 @@ async def test_watchlist_reads_materialized_gold_snapshot_and_scheduler_register
         await _check_gold_refreshed()
         wl_after = {item["sku_id"]: item for item in client.get("/api/v1/watchlist").json()}
         assert wl_after[fallback_sid]["verdict"] == "GENUINE_DEEP_DEAL"
+
+
+async def test_legacy_poll_and_manual_poll_refresh_gold_snapshots(tmp_path, monkeypatch) -> None:
+    from dealtruth.adapters.base import AdapterFetchResult, AdapterSkuPayload, FetchStatus
+    from dealtruth.api import routes as routes_mod
+
+    db_file = tmp_path / "gold_refresh_polls.db"
+    app = create_app(database_url=f"sqlite+aiosqlite:///{db_file}", ext_ingest_token="tok-poll")
+    now = datetime(2026, 12, 11, 14, 0, tzinfo=UTC)
+    poll_price = {"val": 420_000}
+
+    async def fake_tiki_fetch(item_id: str, url: str = "", client=None) -> AdapterFetchResult:
+        ts = now if poll_price["val"] == 420_000 else now + timedelta(hours=1)
+        return AdapterFetchResult(
+            status=FetchStatus.OK,
+            skus=[
+                AdapterSkuPayload(
+                    platform=Platform.TIKI,
+                    platform_item_id=item_id,
+                    platform_sku_id="default",
+                    title="Tiki Poll Gold Item",
+                    shop_name="Tiki Trading",
+                    is_official_mall=True,
+                    url=url or f"https://tiki.vn/p{item_id}.html",
+                    observation=PriceObservation(
+                        valid_from=ts,
+                        original_price_vnd=650_000,
+                        selling_price_vnd=poll_price["val"],
+                        source_type=SourceType.WORKER_API,
+                    ),
+                )
+            ],
+        )
+
+    async def _fast_sleep(_sec: float) -> None:
+        return None
+
+    monkeypatch.setattr(routes_mod, "fetch_tiki_product", fake_tiki_fetch)
+    monkeypatch.setattr(scheduler, "fetch_tiki_product", fake_tiki_fetch)
+    monkeypatch.setattr(scheduler.asyncio, "sleep", _fast_sleep)
+
+    with TestClient(app) as client:
+        async with client.app.state.session_factory() as s:
+            _, sid = await upsert_listing_and_sku(
+                s,
+                platform="tiki",
+                platform_item_id="55501",
+                url="https://tiki.vn/gold-poll-p55501.html",
+                title="Tiki Poll Gold Item",
+                poll_mode="worker_24x7",
+            )
+            for d in range(35, 0, -1):
+                await record_observation_interval(
+                    s,
+                    sid,
+                    PriceObservation(
+                        valid_from=now - timedelta(days=d),
+                        original_price_vnd=650_000,
+                        selling_price_vnd=500_000,
+                        source_type=SourceType.BACKFILL_IMPORT,
+                    ),
+                )
+            await s.commit()
+
+        # 1) Manual poll refreshes Gold snapshot & watchlist immediately
+        r_poll = client.post(
+            f"/api/v1/skus/{sid}/poll", headers={"Authorization": "Bearer tok-poll"}
+        )
+        assert r_poll.status_code == 200
+        wl1 = {it["sku_id"]: it for it in client.get("/api/v1/watchlist").json()}
+        assert wl1[sid]["selling_price_vnd"] == 420_000
+        assert wl1[sid]["verdict"] == "GENUINE_DEEP_DEAL"
+
+        # 2) Legacy poll_worker_listings_once refreshes Gold snapshot & watchlist immediately
+        poll_price["val"] = 390_000
+        stats = await scheduler.poll_worker_listings_once(client.app.state.session_factory)
+        assert stats["ok"] == 1
+        wl2 = {it["sku_id"]: it for it in client.get("/api/v1/watchlist").json()}
+        assert wl2[sid]["selling_price_vnd"] == 390_000
+        assert wl2[sid]["verdict"] == "GENUINE_DEEP_DEAL"

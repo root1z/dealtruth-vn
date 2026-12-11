@@ -196,9 +196,9 @@ def ingest_request_to_contract(
     observed_at = _ensure_utc(req.observed_at) if req.observed_at is not None else ref_now
     if strict_clock_skew:
         skew_sec = (observed_at - ref_now).total_seconds()
-        if skew_sec > 300.0 or observed_at < (ref_now - timedelta(days=30)):
+        if skew_sec > 600.0 or observed_at < (ref_now - timedelta(days=30)):
             raise ValueError(
-                f"observed_at clock skew out of allowed window (+300s / -30d): skew={skew_sec:.1f}s"
+                f"observed_at clock skew out of allowed window (+600s / -30d): skew={skew_sec:.1f}s"
             )
     return CrawlSnapshotContract(
         schema_version="1.0",

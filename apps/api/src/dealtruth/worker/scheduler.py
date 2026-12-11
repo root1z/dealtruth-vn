@@ -31,6 +31,7 @@ from dealtruth.db.repository import (
     select_diverse_vouchers_for_roundup,
     upsert_affiliate_campaigns,
     upsert_listing_and_sku,
+    upsert_sku_deal_snapshot,
     upsert_voucher_offers,
 )
 from dealtruth.db.schema import TrackedListing, TrackedSku
@@ -162,6 +163,9 @@ async def poll_worker_listings_once(session_factory: async_sessionmaker[AsyncSes
                             now_ts=sku_payload.observation.valid_from,
                             listing_peer_selling_prices=peers,
                             cross_shop_quotes=cross,
+                        )
+                        await upsert_sku_deal_snapshot(
+                            session, sku_id, analysis, sku_payload.observation.valid_from
                         )
                         sku_obj = await session.get(TrackedSku, sku_id)
                         if (

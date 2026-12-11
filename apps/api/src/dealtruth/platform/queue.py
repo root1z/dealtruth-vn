@@ -60,6 +60,7 @@ class JobQueueBackend(Protocol):
         exclude_domains: set[str] | None = None,
         half_open_domains: set[str] | None = None,
         *,
+        job_types: Sequence[str] | None = None,
         now_utc: datetime | None = None,
     ) -> list[ClaimedJob]: ...
 
@@ -172,9 +173,18 @@ class PostgresCrawlQueue:
         exclude_domains: set[str] | None = None,
         half_open_domains: set[str] | None = None,
         *,
+        job_types: Sequence[str] | None = None,
         now_utc: datetime | None = None,
     ) -> list[ClaimedJob]:
         if batch_size <= 0:
+            return []
+
+        allowed_types = (
+            [str(jt).strip() for jt in job_types if str(jt).strip()]
+            if job_types is not None
+            else None
+        )
+        if allowed_types is not None and not allowed_types:
             return []
 
         now = _ensure_utc(now_utc) if now_utc is not None else datetime.now(UTC)
@@ -206,6 +216,8 @@ class PostgresCrawlQueue:
             CrawlJob.status == "queued",
             CrawlJob.scheduled_at <= now,
         )
+        if allowed_types is not None:
+            normal_stmt = normal_stmt.where(CrawlJob.job_type.in_(allowed_types))
         if skip_for_normal:
             normal_stmt = normal_stmt.where(CrawlJob.domain_host.notin_(sorted(skip_for_normal)))
         normal_stmt = normal_stmt.order_by(
@@ -217,16 +229,16 @@ class PostgresCrawlQueue:
 
         # Half-open domains get at most 1 probe job each so healthy domains are never starved
         for dom in sorted(half_open):
-            ho_stmt = (
-                select(*cols)
-                .where(
-                    CrawlJob.status == "queued",
-                    CrawlJob.scheduled_at <= now,
-                    CrawlJob.domain_host == dom,
-                )
-                .order_by(CrawlJob.priority.asc(), CrawlJob.scheduled_at.asc(), CrawlJob.id.asc())
-                .limit(1)
+            ho_stmt = select(*cols).where(
+                CrawlJob.status == "queued",
+                CrawlJob.scheduled_at <= now,
+                CrawlJob.domain_host == dom,
             )
+            if allowed_types is not None:
+                ho_stmt = ho_stmt.where(CrawlJob.job_type.in_(allowed_types))
+            ho_stmt = ho_stmt.order_by(
+                CrawlJob.priority.asc(), CrawlJob.scheduled_at.asc(), CrawlJob.id.asc()
+            ).limit(1)
             if is_pg:
                 ho_stmt = ho_stmt.with_for_update(skip_locked=True)
             candidates.extend((await session.execute(ho_stmt)).all())
