@@ -318,7 +318,7 @@ class AsyncCrawlRunner:
             meta = listing_meta_by_id.get(job.listing_id) if job.listing_id is not None else None
             try:
                 item_id = self._resolve_item_id(job, meta)
-                async with global_sem, self.rate_limiter.acquire(job.domain_host):
+                async with self.rate_limiter.acquire(job.domain_host), global_sem:
                     result = await self._dispatch_fetch(job, item_id)
             except Exception as exc:  # noqa: BLE001
                 result = AdapterFetchResult(

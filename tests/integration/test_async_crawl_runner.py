@@ -1,5 +1,6 @@
 """Integration tests for AsyncCrawlRunner, DLQ quarantine, shared HTTP client, and Gold writes."""
 
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
@@ -376,4 +377,128 @@ async def test_async_runner_reuses_shared_http_client_and_updates_gold_snapshot(
     finally:
         await runner.aclose()
 
+    await engine.dispose()
+
+
+async def test_throttled_domain_batch_does_not_starve_healthy_domain_behind_global_semaphore(
+    tmp_path, monkeypatch
+) -> None:
+    engine = create_db_engine(f"sqlite+aiosqlite:///{tmp_path / 'runner_hol.db'}")
+    await init_db(engine)
+    sf = create_session_factory(engine)
+    queue = PostgresCrawlQueue()
+    t0 = datetime(2026, 12, 11, 17, 0, tzinfo=UTC)
+
+    specs: list[CrawlJobSpec] = [
+        CrawlJobSpec(
+            job_type="sku_refresh",
+            dedupe_key=f"tgdd:hol:{i}",
+            listing_id=None,
+            platform="tgdd",
+            domain_host="thegioididong.com",
+            target_url=f"https://www.thegioididong.com/dtdd/hol-{i}",
+            crawl_tier="hot",
+            priority=10,
+            scheduled_at=t0,
+        )
+        for i in range(1, 5)
+    ] + [
+        CrawlJobSpec(
+            job_type="sku_refresh",
+            dedupe_key=f"tiki:hol:{i}",
+            listing_id=None,
+            platform="tiki",
+            domain_host="tiki.vn",
+            target_url=f"https://tiki.vn/hol-p{i}.html",
+            crawl_tier="warm",
+            priority=50,
+            scheduled_at=t0,
+        )
+        for i in range(1, 3)
+    ]
+
+    async with sf() as s:
+        assert await queue.enqueue_batch(s, specs) == 6
+        await s.commit()
+
+    tiki_completed = 0
+    both_tiki_done = asyncio.Event()
+
+    async def _blocking_tgdd(
+        platform: Platform,
+        platform_item_id: str,
+        url: str,
+        client: httpx.AsyncClient | None = None,
+    ) -> AdapterFetchResult:
+        # Must NOT starve Tiki jobs behind global_max_concurrency=2 while TGDD holds its 1-slot domain gate
+        await asyncio.wait_for(both_tiki_done.wait(), timeout=2.0)
+        return AdapterFetchResult(
+            status=FetchStatus.OK,
+            skus=[
+                AdapterSkuPayload(
+                    platform=platform,
+                    platform_item_id=platform_item_id,
+                    platform_sku_id=f"sku-{platform_item_id}",
+                    title=f"TGDD {platform_item_id}",
+                    url=url,
+                    observation=PriceObservation(
+                        valid_from=t0,
+                        original_price_vnd=12_000_000,
+                        selling_price_vnd=10_500_000,
+                        source_type=SourceType.WORKER_HTML,
+                    ),
+                )
+            ],
+        )
+
+    async def _fast_tiki(
+        platform_item_id: str, url: str = "", client: httpx.AsyncClient | None = None
+    ) -> AdapterFetchResult:
+        nonlocal tiki_completed
+        tiki_completed += 1
+        if tiki_completed >= 2:
+            both_tiki_done.set()
+        return AdapterFetchResult(
+            status=FetchStatus.OK,
+            skus=[
+                AdapterSkuPayload(
+                    platform=Platform.TIKI,
+                    platform_item_id=platform_item_id,
+                    platform_sku_id=f"sku-{platform_item_id}",
+                    title=f"Tiki {platform_item_id}",
+                    url=url,
+                    observation=PriceObservation(
+                        valid_from=t0,
+                        original_price_vnd=900_000,
+                        selling_price_vnd=750_000,
+                        source_type=SourceType.WORKER_API,
+                    ),
+                )
+            ],
+        )
+
+    monkeypatch.setattr(runner_mod, "fetch_retail_product", _blocking_tgdd)
+    monkeypatch.setattr(runner_mod, "fetch_tiki_product", _fast_tiki)
+
+    limiter = AsyncDomainRateLimiter(
+        {
+            "thegioididong.com": DomainPolicy(
+                max_concurrency=1, requests_per_min=600, min_delay_sec=0.0
+            ),
+            "tiki.vn": DomainPolicy(max_concurrency=2, requests_per_min=600, min_delay_sec=0.0),
+        }
+    )
+    runner = AsyncCrawlRunner(
+        sf,
+        queue,
+        limiter,
+        DomainCircuitBreaker(),
+        global_max_concurrency=2,
+    )
+    try:
+        stats = await runner.run_batch_once("w-hol", batch_size=10, now_utc=t0)
+    finally:
+        await runner.aclose()
+
+    assert stats == {"claimed": 6, "ok": 6, "waf": 0, "errors": 0, "snapshots": 6}
     await engine.dispose()

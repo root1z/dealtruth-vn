@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +17,6 @@ _CONSECUTIVE_WAF_THRESHOLD = 3
 _WINDOW_MIN_SAMPLES = 5
 _WINDOW_WAF_RATIO = 0.30
 _WINDOW_RESET_SAMPLES = 50
-_WINDOW_RESET_AGE = timedelta(minutes=30)
 
 
 class CircuitState(StrEnum):
@@ -41,54 +40,84 @@ class DomainCircuitBreaker:
         now_utc: datetime | None = None,
         probe_lease_sec: int = 120,
     ) -> tuple[set[str], set[str]]:
-        """Return (blocked_domains, half_open_probe_domains), advancing expired cooldowns to half_open."""
+        """Return (blocked_domains, half_open_probe_domains), atomically claiming single probes."""
         now = _ensure_utc(now_utc) if now_utc is not None else datetime.now(UTC)
+        lease_delta = timedelta(seconds=max(1, int(probe_lease_sec)))
+        expired_probe_cutoff = now - lease_delta
+
+        # Claim expired OPEN -> HALF_OPEN atomically before reading so concurrent workers never double-probe
+        won_open = set(
+            (
+                await session.execute(
+                    update(DomainCircuitState)
+                    .where(
+                        DomainCircuitState.state == CircuitState.OPEN.value,
+                        or_(
+                            DomainCircuitState.cooldown_until.is_(None),
+                            DomainCircuitState.cooldown_until <= now,
+                        ),
+                    )
+                    .values(
+                        state=CircuitState.HALF_OPEN.value,
+                        last_probe_at=now,
+                        updated_at=now,
+                    )
+                    .returning(DomainCircuitState.domain_host)
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+        # Claim unleased or lease-expired HALF_OPEN domains atomically (e.g., after reset_to_half_open)
+        half_stmt = update(DomainCircuitState).where(
+            DomainCircuitState.state == CircuitState.HALF_OPEN.value,
+            or_(
+                DomainCircuitState.last_probe_at.is_(None),
+                DomainCircuitState.last_probe_at <= expired_probe_cutoff,
+            ),
+        )
+        if won_open:
+            half_stmt = half_stmt.where(DomainCircuitState.domain_host.notin_(sorted(won_open)))
+        won_half = set(
+            (
+                await session.execute(
+                    half_stmt.values(
+                        last_probe_at=now,
+                        updated_at=now,
+                    ).returning(DomainCircuitState.domain_host)
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+        won_hosts = won_open | won_half
+        for raw_host in won_hosts:
+            cached = session.identity_map.get((DomainCircuitState, (raw_host,), None))
+            if cached is not None:
+                session.expire(cached)
+        if won_hosts:
+            await session.flush()
+
         rows = (
             await session.execute(
-                select(
-                    DomainCircuitState.domain_host,
-                    DomainCircuitState.state,
-                    DomainCircuitState.cooldown_until,
-                    DomainCircuitState.last_probe_at,
-                ).where(DomainCircuitState.state != CircuitState.CLOSED.value)
+                select(DomainCircuitState.domain_host).where(
+                    DomainCircuitState.state != CircuitState.CLOSED.value
+                )
             )
-        ).all()
+        ).scalars().all()
 
         blocked: set[str] = set()
         half_open: set[str] = set()
-        expired_to_half_open: list[str] = []
-        lease_delta = timedelta(seconds=max(1, int(probe_lease_sec)))
-
-        for row in rows:
-            host = normalize_domain_host(row.domain_host)
+        for raw_host in rows:
+            host = normalize_domain_host(raw_host)
             if not host:
                 continue
-            if row.state == CircuitState.OPEN.value:
-                cooldown_until = _ensure_utc(row.cooldown_until) if row.cooldown_until is not None else None
-                if cooldown_until is not None and cooldown_until > now:
-                    blocked.add(host)
-                else:
-                    expired_to_half_open.append(row.domain_host)
-                    half_open.add(host)
-            elif row.state == CircuitState.HALF_OPEN.value:
-                last_probe = _ensure_utc(row.last_probe_at) if row.last_probe_at is not None else None
-                if last_probe is not None and (last_probe + lease_delta) > now:
-                    blocked.add(host)
-                else:
-                    half_open.add(host)
-
-        if expired_to_half_open:
-            await session.execute(
-                update(DomainCircuitState)
-                .where(DomainCircuitState.domain_host.in_(expired_to_half_open))
-                .values(
-                    state=CircuitState.HALF_OPEN.value,
-                    last_probe_at=None,
-                    updated_at=now,
-                )
-                .execution_options(synchronize_session="fetch")
-            )
-            await session.flush()
+            if raw_host in won_hosts:
+                half_open.add(host)
+            else:
+                blocked.add(host)
 
         return blocked, half_open
 
@@ -233,11 +262,6 @@ class DomainCircuitBreaker:
             else:
                 next_win_req += 1
         else:
-            row_updated = _ensure_utc(row.updated_at)
-            if next_win_req >= _WINDOW_RESET_SAMPLES and now > (row_updated + _WINDOW_RESET_AGE):
-                next_win_req = 0
-                next_win_waf = 0
-
             next_win_req += 1
             if status == FetchStatus.WAF_BLOCKED:
                 next_consec += 1
@@ -254,6 +278,9 @@ class DomainCircuitBreaker:
                     next_probe_at = None
             else:
                 next_consec = 0
+                if next_win_req >= _WINDOW_RESET_SAMPLES:
+                    next_win_req = 0
+                    next_win_waf = 0
 
         await session.execute(
             update(DomainCircuitState)

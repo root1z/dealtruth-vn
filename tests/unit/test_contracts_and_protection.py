@@ -439,3 +439,88 @@ async def test_rate_limiter_enforces_requests_per_min_token_bucket() -> None:
     elapsed = loop.time() - t_start
     # Initial capacity=2 (burst 2), next 2 tokens refill at 20 req/sec -> >= ~0.09s
     assert elapsed >= 0.085
+
+
+async def test_concurrent_get_domain_gate_yields_half_open_probe_to_at_most_one_caller(
+    tmp_path,
+) -> None:
+    engine = create_db_engine(f"sqlite+aiosqlite:///{tmp_path / 'cb_conc.db'}")
+    await init_db(engine)
+    sf = create_session_factory(engine)
+    cb = DomainCircuitBreaker()
+    t0 = datetime(2026, 12, 11, 10, 0, tzinfo=UTC)
+
+    async with sf() as s:
+        for _ in range(3):
+            await cb.record_outcome(s, "thegioididong.com", "tgdd", FetchStatus.WAF_BLOCKED, now_utc=t0)
+        await s.commit()
+
+    # Cooldown expired at t1 -> two concurrent callers race for the single half-open probe
+    t1 = t0 + timedelta(minutes=16)
+    barrier1 = asyncio.Barrier(2)
+
+    async def _probe_gate(ts: datetime) -> tuple[set[str], set[str]]:
+        async with sf() as s:
+            await barrier1.wait()
+            res = await cb.get_domain_gate(s, now_utc=ts, probe_lease_sec=120)
+            await s.commit()
+            return res
+
+    res_a, res_b = await asyncio.gather(_probe_gate(t1), _probe_gate(t1))
+    winners = [r for r in (res_a, res_b) if "thegioididong.com" in r[1]]
+    losers = [r for r in (res_a, res_b) if "thegioididong.com" in r[0]]
+    assert len(winners) == 1
+    assert len(losers) == 1
+    assert "thegioididong.com" not in winners[0][0]
+    assert "thegioididong.com" not in losers[0][1]
+
+    # Also after manual reset_to_half_open (last_probe_at IS NULL), only 1 concurrent caller wins
+    async with sf() as s:
+        assert await cb.reset_to_half_open(s, "thegioididong.com") is True
+        await s.commit()
+
+    barrier2 = asyncio.Barrier(2)
+
+    async def _probe_after_reset(ts: datetime) -> tuple[set[str], set[str]]:
+        async with sf() as s:
+            await barrier2.wait()
+            res = await cb.get_domain_gate(s, now_utc=ts, probe_lease_sec=120)
+            await s.commit()
+            return res
+
+    t2 = t1 + timedelta(minutes=1)
+    r_reset_a, r_reset_b = await asyncio.gather(_probe_after_reset(t2), _probe_after_reset(t2))
+    reset_winners = [r for r in (r_reset_a, r_reset_b) if "thegioididong.com" in r[1]]
+    reset_losers = [r for r in (r_reset_a, r_reset_b) if "thegioididong.com" in r[0]]
+    assert len(reset_winners) == 1
+    assert len(reset_losers) == 1
+    await engine.dispose()
+
+
+async def test_circuit_breaker_rolling_window_resets_under_continuous_traffic(tmp_path) -> None:
+    engine = create_db_engine(f"sqlite+aiosqlite:///{tmp_path / 'cb_window.db'}")
+    await init_db(engine)
+    sf = create_session_factory(engine)
+    cb = DomainCircuitBreaker()
+    t0 = datetime(2026, 12, 11, 8, 0, tzinfo=UTC)
+
+    async with sf() as s:
+        # Steady continuous polling every 5 minutes (no 30m idle gap) for 110 OK requests
+        cur = t0
+        for _ in range(110):
+            cur += timedelta(minutes=5)
+            state = await cb.record_outcome(s, "tiki.vn", "tiki", FetchStatus.OK, now_utc=cur)
+            assert state == CircuitState.CLOSED
+
+        # Interleaved burst (WAF, WAF, OK) x 5 never hits 3 consecutive WAFs,
+        # but with bounded window reset at 50 it reaches >= 30% WAF and trips OPEN.
+        tripped = False
+        for idx in range(15):
+            cur += timedelta(minutes=5)
+            status = FetchStatus.OK if (idx % 3 == 2) else FetchStatus.WAF_BLOCKED
+            state = await cb.record_outcome(s, "tiki.vn", "tiki", status, now_utc=cur)
+            if state == CircuitState.OPEN:
+                tripped = True
+                break
+        assert tripped is True
+    await engine.dispose()
