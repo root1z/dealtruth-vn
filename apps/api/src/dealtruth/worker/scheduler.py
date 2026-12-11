@@ -49,6 +49,11 @@ from dealtruth.notifier.telegram import (
     send_telegram_photo,
     should_trigger_instant_alert,
 )
+from dealtruth.platform.circuit_breaker import DomainCircuitBreaker
+from dealtruth.platform.frontier import enqueue_due_listings
+from dealtruth.platform.queue import PostgresCrawlQueue
+from dealtruth.platform.rate_limiter import AsyncDomainRateLimiter
+from dealtruth.platform.runner import AsyncCrawlRunner
 from dealtruth.vn_sale_calendar import (
     VN_TZ,
     is_double_day,
@@ -350,6 +355,64 @@ async def _golden_hour_broadcast_job(session_factory: async_sessionmaker[AsyncSe
         logger.exception("Golden-hour Telegram broadcast failed")
 
 
+async def _frontier_enqueue_job(session_factory: async_sessionmaker[AsyncSession]) -> int:
+    try:
+        async with session_factory() as session:
+            count = await enqueue_due_listings(
+                session, PostgresCrawlQueue(), now_utc=datetime.now(UTC)
+            )
+            await session.commit()
+        if count > 0:
+            logger.info("Frontier enqueued %d due crawl jobs", count)
+        return count
+    except Exception:  # noqa: BLE001
+        logger.exception("Frontier enqueue job failed")
+        return 0
+
+
+async def _crawl_runner_batch_job(
+    session_factory: async_sessionmaker[AsyncSession],
+    rate_limiter: AsyncDomainRateLimiter | None = None,
+    settings: Settings | None = None,
+) -> dict[str, int]:
+    cfg = settings or get_settings()
+    limiter = rate_limiter or AsyncDomainRateLimiter()
+    try:
+        async with AsyncCrawlRunner(
+            session_factory=session_factory,
+            queue=PostgresCrawlQueue(),
+            rate_limiter=limiter,
+            circuit_breaker=DomainCircuitBreaker(),
+            global_max_concurrency=cfg.worker_global_max_concurrency,
+            lease_sec=cfg.crawl_job_lease_sec,
+        ) as runner:
+            stats = await runner.run_batch_once(
+                worker_id="scheduler-worker-1",
+                batch_size=max(1, cfg.worker_global_max_concurrency * 3),
+            )
+        if stats.get("claimed", 0) > 0:
+            logger.info("Crawl runner batch stats: %s", stats)
+        return stats
+    except Exception:  # noqa: BLE001
+        logger.exception("Crawl runner batch job failed")
+        return {"claimed": 0, "ok": 0, "waf": 0, "errors": 0, "snapshots": 0}
+
+
+async def _lease_reaper_job(session_factory: async_sessionmaker[AsyncSession]) -> dict[str, int]:
+    try:
+        async with session_factory() as session:
+            res = await PostgresCrawlQueue().reap_expired_leases(
+                session, now_utc=datetime.now(UTC)
+            )
+            await session.commit()
+        if res.get("requeued", 0) > 0 or res.get("dead_lettered", 0) > 0:
+            logger.warning("Lease reaper recovered jobs: %s", res)
+        return res
+    except Exception:  # noqa: BLE001
+        logger.exception("Lease reaper job failed")
+        return {"requeued": 0, "dead_lettered": 0}
+
+
 def configure_scheduler(
     session_factory: async_sessionmaker[AsyncSession],
     settings: Settings,
@@ -359,6 +422,7 @@ def configure_scheduler(
     """Build and configure all worker jobs with resilient misfire_grace_time settings."""
     start_ts = now_vn or datetime.now(VN_TZ)
     scheduler = AsyncIOScheduler(timezone=VN_TZ)
+    rate_limiter = AsyncDomainRateLimiter()
 
     scheduler.add_job(
         poll_worker_listings_once,
@@ -367,6 +431,39 @@ def configure_scheduler(
         id="regular_worker_poll",
         next_run_time=start_ts,
         misfire_grace_time=3600,
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+
+    scheduler.add_job(
+        _frontier_enqueue_job,
+        trigger=IntervalTrigger(minutes=5),
+        args=[session_factory],
+        id="frontier_enqueue",
+        misfire_grace_time=1800,
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+
+    scheduler.add_job(
+        _crawl_runner_batch_job,
+        trigger=IntervalTrigger(minutes=1),
+        args=[session_factory, rate_limiter, settings],
+        id="crawl_runner_batch",
+        misfire_grace_time=1800,
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+
+    scheduler.add_job(
+        _lease_reaper_job,
+        trigger=IntervalTrigger(minutes=2),
+        args=[session_factory],
+        id="lease_reaper",
+        misfire_grace_time=1800,
         replace_existing=True,
         max_instances=1,
         coalesce=True,

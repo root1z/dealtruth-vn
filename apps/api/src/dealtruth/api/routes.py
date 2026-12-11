@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import binascii
+import hashlib
 import hmac
 import json
 import re
@@ -14,7 +15,8 @@ from typing import Annotated
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
-from sqlalchemy import delete, func, select, text
+from pydantic import ValidationError
+from sqlalchemy import case, delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealtruth.adapters.accesstrade import (
@@ -110,6 +112,7 @@ from dealtruth.api.ssr_pages import (
 from dealtruth.api.tracking import click_deduplicator, extract_client_ip
 from dealtruth.config import get_settings
 from dealtruth.db.repository import (
+    _ensure_utc,
     count_active_vouchers_by_platform,
     discover_accesstrade_pub_id,
     get_affiliate_click_stats,
@@ -131,6 +134,7 @@ from dealtruth.db.repository import (
     upsert_affiliate_campaigns,
     upsert_canonical_product,
     upsert_listing_and_sku,
+    upsert_sku_deal_snapshot,
     upsert_voucher_offers,
 )
 from dealtruth.db.schema import (
@@ -138,6 +142,7 @@ from dealtruth.db.schema import (
     AlertEvent,
     CanonicalProduct,
     PriceInterval,
+    SkuDealSnapshot,
     TrackedListing,
     TrackedSku,
     VoucherOffer,
@@ -146,10 +151,13 @@ from dealtruth.engine.baseline import split_current_and_history
 from dealtruth.engine.detector import evaluate_sku_deal
 from dealtruth.engine.models import (
     ConditionalOffer,
+    ConfidenceLevel,
     DealAnalysisResult,
+    DealVerdict,
     Platform,
     PriceObservation,
     SourceType,
+    TrapCode,
     VoucherItem,
     VoucherScope,
 )
@@ -178,6 +186,8 @@ from dealtruth.opp04_05 import (
     compute_opp05_checkout_optimization,
     ensure_approved_opp05_offers,
 )
+from dealtruth.platform.contracts import classify_contract_error, ingest_request_to_contract
+from dealtruth.platform.extension_trust import evaluate_extension_snapshot
 from dealtruth.research_eval import load_seed_watchlist_summary, run_benchmark_evaluation
 from dealtruth.vn_sale_calendar import is_campaign_day
 from dealtruth.worker.scheduler import WORKER_PLATFORMS, poll_worker_listings_once
@@ -231,15 +241,104 @@ async def verify_ingest_token(
     return {"status": "ok", "authenticated": True}
 
 
+def _coerce_optional_utc(val: datetime | str | None) -> datetime | None:
+    if val is None:
+        return None
+    if isinstance(val, str):
+        return _ensure_utc(datetime.fromisoformat(val))
+    return _ensure_utc(val)
+
+
+def _client_fingerprint_hash(request: Request, token: str) -> str:
+    client_ip = extract_client_ip(request.headers, request.client.host if request.client else None)
+    client_ua = request.headers.get("user-agent", "")
+    salt = hashlib.sha256(token.encode()).hexdigest()[:16]
+    return hashlib.sha256(f"{salt}:{client_ip}|{client_ua}".encode()).hexdigest()
+
+
 @router.post("/api/v1/ingest/snapshot", response_model=SnapshotIngestResponse)
 async def ingest_snapshot(
+    request: Request,
     payload: SnapshotIngestRequest,
     session: Annotated[AsyncSession, Depends(get_db_session)],
     _: Annotated[None, Depends(require_ingest_token)],
 ) -> SnapshotIngestResponse:
-    obs_ts = payload.observed_at or datetime.now(UTC)
-    if obs_ts.tzinfo is None:
-        obs_ts = obs_ts.replace(tzinfo=UTC)
+    settings = get_settings()
+    req_now = datetime.now(UTC)
+    fp_hash = _client_fingerprint_hash(request, settings.ext_ingest_token)
+    strict_clock_skew = request.headers.get("x-dealtruth-client") == "chrome-extension"
+
+    sanitized_raw = json.dumps(
+        {
+            "platform": payload.platform.value,
+            "platform_item_id": payload.platform_item_id,
+            "platform_sku_id": payload.platform_sku_id,
+            "url": payload.url,
+            "selling_price_vnd": payload.selling_price_vnd,
+            "observed_at": payload.observed_at.isoformat() if payload.observed_at else None,
+            "client_fingerprint_hash": fp_hash,
+        }
+    )
+
+    trust_eval = await evaluate_extension_snapshot(
+        session,
+        payload,
+        client_fingerprint_hash=fp_hash,
+        now_utc=req_now,
+        strict_clock_skew=strict_clock_skew,
+    )
+    if not trust_eval.accepted:
+        err_code = trust_eval.quarantine_reason or "TRUST_REJECTED"
+        await record_dead_letter(
+            session,
+            source="extension_trust",
+            platform=payload.platform.value,
+            error_reason=f"Extension snapshot rejected by trust guard: {err_code}",
+            raw_payload=sanitized_raw,
+            error_code=err_code,
+        )
+        await session.commit()
+        raise HTTPException(
+            status_code=422,
+            detail=f"Snapshot rejected by trust guard: {err_code}",
+        )
+
+    try:
+        contract = ingest_request_to_contract(
+            payload,
+            source_confidence=trust_eval.source_confidence,
+            client_fingerprint_hash=fp_hash,
+            now_utc=req_now,
+            strict_clock_skew=strict_clock_skew,
+        )
+    except (ValidationError, ValueError) as exc:
+        err_code = classify_contract_error(exc)
+        await record_dead_letter(
+            session,
+            source="extension_contract",
+            platform=payload.platform.value,
+            error_reason=str(exc),
+            raw_payload=sanitized_raw,
+            error_code=err_code,
+            schema_version="1.0",
+        )
+        await session.commit()
+        raise HTTPException(
+            status_code=422,
+            detail=f"Contract validation failed ({err_code}): {exc}",
+        ) from exc
+
+    if trust_eval.quarantine_reason == "PRICE_ANOMALY_QUARANTINE":
+        await record_dead_letter(
+            session,
+            source="extension_trust_audit",
+            platform=payload.platform.value,
+            error_reason="Uncorroborated price anomaly quarantined at confidence=0.30",
+            raw_payload=sanitized_raw,
+            error_code="PRICE_ANOMALY_QUARANTINE",
+        )
+
+    obs_ts = contract.observed_at
 
     canonical_id: int | None = None
     if payload.canonical_slug:
@@ -276,6 +375,11 @@ async def ingest_snapshot(
         unit_label=payload.unit_label,
         target_price_vnd=payload.target_price_vnd,
     )
+    listing_obj = await session.get(TrackedListing, listing_id)
+    if listing_obj is not None:
+        listing_obj.source_trust_score = trust_eval.source_confidence
+        listing_obj.last_error_code = None
+        listing_obj.consecutive_failures = 0
 
     obs = PriceObservation(
         valid_from=obs_ts,
@@ -289,13 +393,15 @@ async def ingest_snapshot(
         gifts=payload.gifts,
         stock_status=payload.stock_status,
         source_type=SourceType.EXTENSION_CAPTURE,
+        source_confidence=trust_eval.source_confidence,
     )
     interval_id = await record_observation_interval(session, sku_id, obs)
 
     history = await load_sku_observations(session, sku_id)
     prior_only = [h for h in history if h.valid_from < obs_ts]
     peers = payload.peer_selling_prices or await load_peer_selling_prices(session, listing_id, sku_id)
-    cross = await load_cross_shop_quotes(session, canonical_id, listing_id)
+    effective_canon_id = listing_obj.canonical_product_id if listing_obj is not None else canonical_id
+    cross = await load_cross_shop_quotes(session, effective_canon_id, listing_id)
     analysis = evaluate_sku_deal(
         obs,
         prior_only,
@@ -303,12 +409,13 @@ async def ingest_snapshot(
         listing_peer_selling_prices=peers,
         cross_shop_quotes=cross,
     )
+    await upsert_sku_deal_snapshot(session, sku_id, analysis, obs_ts)
 
-    settings = get_settings()
     alert_sent = False
     sku_obj = await session.get(TrackedSku, sku_id)
     if (
-        sku_obj is not None
+        not trust_eval.suppress_instant_alert
+        and sku_obj is not None
         and sku_obj.watch_active
         and should_trigger_instant_alert(
             analysis,
@@ -459,6 +566,8 @@ async def import_backfill(
         analysis = evaluate_sku_deal(
             cur, prior, now_ts=eval_ts, listing_peer_selling_prices=peers, cross_shop_quotes=cross
         )
+        await upsert_sku_deal_snapshot(session, payload.sku_id, analysis, eval_ts)
+        await session.commit()
 
     return BackfillImportResponse(
         sku_id=payload.sku_id, imported_count=len(observations), analysis=analysis
@@ -629,21 +738,103 @@ async def list_watchlist(
 ) -> list[WatchlistItemSummary]:
     clean_limit = max(1, min(int(limit), 500))
     clean_offset = max(0, int(offset))
-    rows = (
-        await session.execute(
-            _watchlist_select_stmt()
-            .where(TrackedSku.watch_active.is_(True))
-            .order_by(TrackedSku.id.desc())
-            .offset(clean_offset)
-            .limit(clean_limit)
-        )
-    ).all()
+    rows = list(
+        (
+            await session.execute(
+                _watchlist_select_stmt()
+                .where(TrackedSku.watch_active.is_(True))
+                .order_by(TrackedSku.id.desc())
+                .offset(clean_offset)
+                .limit(clean_limit)
+            )
+        ).all()
+    )
     pub_id, best_camps = await _load_aff_context(session)
-    items = await _build_watchlist_summaries_batch(session, list(rows))
-    for item in items:
+
+    sku_ids = [r.sku_id for r in rows]
+    snap_by_sku: dict[int, object] = {}
+    if sku_ids:
+        snap_rows = (
+            await session.execute(
+                select(
+                    SkuDealSnapshot.sku_id,
+                    SkuDealSnapshot.verdict,
+                    SkuDealSnapshot.confidence,
+                    SkuDealSnapshot.effective_public_price_vnd,
+                    SkuDealSnapshot.selling_price_vnd,
+                    SkuDealSnapshot.original_price_vnd,
+                    SkuDealSnapshot.conditional_promo_price_vnd,
+                    SkuDealSnapshot.old_normal_price_vnd,
+                    SkuDealSnapshot.min_30d_price_vnd,
+                    SkuDealSnapshot.min_90d_price_vnd,
+                    SkuDealSnapshot.delta_vs_old_vnd,
+                    SkuDealSnapshot.delta_vs_old_pct,
+                    SkuDealSnapshot.traps_json,
+                    SkuDealSnapshot.summary_vi,
+                    SkuDealSnapshot.clean_observed_days,
+                    SkuDealSnapshot.peer_count,
+                    SkuDealSnapshot.peer_min_price_vnd,
+                    SkuDealSnapshot.peer_min_shop,
+                    SkuDealSnapshot.last_observed_at,
+                ).where(SkuDealSnapshot.sku_id.in_(sku_ids))
+            )
+        ).all()
+        snap_by_sku = {s.sku_id: s for s in snap_rows}
+
+    missing_rows = [r for r in rows if r.sku_id not in snap_by_sku]
+    fallback_by_sku = (
+        {
+            item.sku_id: item
+            for item in await _build_watchlist_summaries_batch(session, missing_rows)
+        }
+        if missing_rows
+        else {}
+    )
+
+    items: list[WatchlistItemSummary] = []
+    for r in rows:
+        snap = snap_by_sku.get(r.sku_id)
+        if snap is not None:
+            item = WatchlistItemSummary(
+                sku_id=r.sku_id,
+                listing_id=r.listing_id,
+                canonical_slug=r.canonical_slug,
+                category=r.canonical_category or "tech_appliance",
+                platform=Platform(r.platform),
+                title=r.title,
+                sku_name=r.sku_name,
+                shop_name=r.shop_name or r.platform,
+                is_official_mall=r.is_official_mall,
+                url=r.url,
+                thumbnail_url=getattr(r, "thumbnail_url", "") or "",
+                poll_mode=r.poll_mode,
+                last_updated_at=_coerce_optional_utc(snap.last_observed_at),
+                target_price_vnd=r.target_price_vnd,
+                effective_public_price_vnd=snap.effective_public_price_vnd,
+                selling_price_vnd=snap.selling_price_vnd,
+                original_price_vnd=snap.original_price_vnd,
+                conditional_promo_price_vnd=snap.conditional_promo_price_vnd,
+                old_normal_price_vnd=snap.old_normal_price_vnd,
+                min_30d_price_vnd=snap.min_30d_price_vnd,
+                min_90d_price_vnd=snap.min_90d_price_vnd,
+                delta_vs_old_vnd=snap.delta_vs_old_vnd,
+                delta_vs_old_pct=snap.delta_vs_old_pct,
+                verdict=DealVerdict(snap.verdict),
+                confidence=ConfidenceLevel(snap.confidence),
+                traps=[TrapCode(c) for c in (snap.traps_json or [])],
+                summary_vi=snap.summary_vi,
+                clean_observed_days=max(1, round(snap.clean_observed_days)),
+                peer_count=snap.peer_count,
+                peer_min_price_vnd=snap.peer_min_price_vnd,
+                peer_min_shop=snap.peer_min_shop,
+            )
+        else:
+            item = fallback_by_sku[r.sku_id]
         item.affiliate_url = _decorate_affiliate_url(
             item.url, item.platform.value, pub_id, best_camps, "watchlist"
         )
+        items.append(item)
+
     response.headers["Cache-Control"] = "public, max-age=0, s-maxage=30, stale-while-revalidate=60"
     return items
 
@@ -834,44 +1025,77 @@ async def get_sku_analysis(
 async def extension_pending_sync(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     _: Annotated[None, Depends(require_ingest_token)],
+    limit: int = 20,
 ) -> list[ExtensionPendingItem]:
+    clean_limit = max(1, min(int(limit), 50))
+    now_utc = datetime.now(UTC)
+    tier_rank = case(
+        (TrackedListing.crawl_tier == "hot", 1),
+        (TrackedListing.crawl_tier == "warm", 2),
+        else_=3,
+    )
+    last_conf_col = func.max(PriceInterval.last_confirmed_at).label("last_confirmed_at")
+
     rows = (
         await session.execute(
             select(
                 TrackedSku.id.label("sku_id"),
+                TrackedListing.id.label("listing_id"),
                 TrackedListing.platform,
                 TrackedListing.title,
                 TrackedListing.url,
                 TrackedListing.poll_mode,
+                last_conf_col,
             )
             .join(TrackedListing, TrackedListing.id == TrackedSku.listing_id)
+            .outerjoin(PriceInterval, PriceInterval.sku_id == TrackedSku.id)
             .where(
                 TrackedSku.watch_active.is_(True),
                 TrackedListing.poll_mode.in_(("extension_only", "needs_extension_capture")),
+                or_(
+                    TrackedListing.extension_claimed_until.is_(None),
+                    TrackedListing.extension_claimed_until < now_utc,
+                ),
             )
-            .order_by(TrackedSku.id.asc())
+            .group_by(
+                TrackedSku.id,
+                TrackedListing.id,
+                TrackedListing.platform,
+                TrackedListing.title,
+                TrackedListing.url,
+                TrackedListing.poll_mode,
+                TrackedListing.crawl_tier,
+            )
+            .order_by(
+                tier_rank.asc(),
+                last_conf_col.asc().nulls_first(),
+                TrackedSku.id.asc(),
+            )
+            .limit(clean_limit)
         )
     ).all()
 
-    items: list[ExtensionPendingItem] = []
-    for r in rows:
-        last_ts = await session.scalar(
-            select(PriceInterval.last_confirmed_at)
-            .where(PriceInterval.sku_id == r.sku_id)
-            .order_by(PriceInterval.last_confirmed_at.desc())
-            .limit(1)
+    listing_ids = list({r.listing_id for r in rows})
+    if listing_ids:
+        await session.execute(
+            update(TrackedListing)
+            .where(TrackedListing.id.in_(listing_ids))
+            .values(extension_claimed_until=now_utc + timedelta(minutes=5))
+            .execution_options(synchronize_session="fetch")
         )
-        items.append(
-            ExtensionPendingItem(
-                sku_id=r.sku_id,
-                platform=Platform(r.platform),
-                title=r.title,
-                url=r.url,
-                poll_mode=r.poll_mode,
-                last_confirmed_at=last_ts,
-            )
+        await session.commit()
+
+    return [
+        ExtensionPendingItem(
+            sku_id=r.sku_id,
+            platform=Platform(r.platform),
+            title=r.title,
+            url=r.url,
+            poll_mode=r.poll_mode,
+            last_confirmed_at=_coerce_optional_utc(r.last_confirmed_at),
         )
-    return items
+        for r in rows
+    ]
 
 
 _BENCHMARK_CACHE: tuple[tuple[int, int], dict] | None = None
