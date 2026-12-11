@@ -276,7 +276,7 @@ class PostgresCrawlQueue:
         now = datetime.now(UTC)
         await session.execute(
             update(CrawlJob)
-            .where(CrawlJob.id == job_id)
+            .where(CrawlJob.id == job_id, CrawlJob.status == "leased")
             .values(
                 status="done",
                 leased_until=None,
@@ -296,27 +296,30 @@ class PostgresCrawlQueue:
         now_utc: datetime | None = None,
     ) -> str:
         now = _ensure_utc(now_utc) if now_utc is not None else datetime.now(UTC)
-        row = (
-            await session.execute(
-                select(
-                    CrawlJob.id,
-                    CrawlJob.attempt_count,
-                    CrawlJob.max_attempts,
-                    CrawlJob.platform,
-                    CrawlJob.target_url,
-                    CrawlJob.dedupe_key,
-                ).where(CrawlJob.id == job_id)
-            )
-        ).first()
+        is_pg = bool(session.bind and session.bind.dialect.name == "postgresql")
+        stmt = select(
+            CrawlJob.id,
+            CrawlJob.status,
+            CrawlJob.attempt_count,
+            CrawlJob.max_attempts,
+            CrawlJob.platform,
+            CrawlJob.target_url,
+            CrawlJob.dedupe_key,
+        ).where(CrawlJob.id == job_id)
+        if is_pg:
+            stmt = stmt.with_for_update()
+        row = (await session.execute(stmt)).first()
         if row is None:
             return "missing"
+        if row.status != "leased":
+            return "stale"
 
         next_attempt = int(row.attempt_count) + 1
         clean_err = (error_code or "UNKNOWN")[:64]
         if next_attempt >= int(row.max_attempts):
-            await session.execute(
+            updated_id = await session.scalar(
                 update(CrawlJob)
-                .where(CrawlJob.id == job_id)
+                .where(CrawlJob.id == job_id, CrawlJob.status == "leased")
                 .values(
                     status="dead_letter",
                     attempt_count=next_attempt,
@@ -325,7 +328,10 @@ class PostgresCrawlQueue:
                     last_error_code=clean_err,
                     updated_at=now,
                 )
+                .returning(CrawlJob.id)
             )
+            if updated_id is None:
+                return "stale"
             await record_dead_letter(
                 session,
                 source="crawl_queue",
@@ -351,9 +357,9 @@ class PostgresCrawlQueue:
             if retry_after_sec is not None
             else _backoff_seconds(next_attempt)
         )
-        await session.execute(
+        updated_id = await session.scalar(
             update(CrawlJob)
-            .where(CrawlJob.id == job_id)
+            .where(CrawlJob.id == job_id, CrawlJob.status == "leased")
             .values(
                 status="queued",
                 attempt_count=next_attempt,
@@ -363,7 +369,10 @@ class PostgresCrawlQueue:
                 last_error_code=clean_err,
                 updated_at=now,
             )
+            .returning(CrawlJob.id)
         )
+        if updated_id is None:
+            return "stale"
         await session.flush()
         return "queued"
 

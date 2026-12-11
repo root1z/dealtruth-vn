@@ -171,6 +171,106 @@ async def test_claim_batch_domain_filters_half_open_cap_ack_and_nack(tmp_path) -
     await engine.dispose()
 
 
+async def test_stale_ack_and_nack_after_reap_or_ack_are_ignored(tmp_path) -> None:
+    engine = create_db_engine(f"sqlite+aiosqlite:///{tmp_path / 'q_stale.db'}")
+    await init_db(engine)
+    sf = create_session_factory(engine)
+    q = PostgresCrawlQueue()
+    t0 = datetime(2026, 12, 12, 1, 0, tzinfo=UTC)
+
+    spec_reap = CrawlJobSpec(
+        job_type="sku_refresh",
+        dedupe_key="stale:reap",
+        listing_id=None,
+        platform="tiki",
+        domain_host="tiki.vn",
+        target_url="https://tiki.vn/stale-reap.html",
+        crawl_tier="hot",
+        priority=10,
+        scheduled_at=t0,
+        max_attempts=2,
+    )
+    spec_done = CrawlJobSpec(
+        job_type="sku_refresh",
+        dedupe_key="stale:done",
+        listing_id=None,
+        platform="tiki",
+        domain_host="tiki.vn",
+        target_url="https://tiki.vn/stale-done.html",
+        crawl_tier="hot",
+        priority=20,
+        scheduled_at=t0,
+        max_attempts=3,
+    )
+
+    async with sf() as s:
+        assert await q.enqueue_batch(s, [spec_reap, spec_done]) == 2
+        claimed = await q.claim_batch(s, "slow-worker", batch_size=2, lease_sec=60, now_utc=t0)
+        assert len(claimed) == 2
+        reap_job, done_job = claimed[0], claimed[1]
+
+        # Complete done_job normally, then verify late nack does NOT resurrect it
+        await q.ack(s, done_job.id)
+        late_nack_after_done = await q.nack(
+            s, done_job.id, error_code="LATE_ERR", now_utc=t0 + timedelta(seconds=10)
+        )
+        assert late_nack_after_done == "stale"
+        done_row = (
+            await s.execute(
+                select(CrawlJob.status, CrawlJob.attempt_count).where(CrawlJob.id == done_job.id)
+            )
+        ).one()
+        assert done_row.status == "done" and done_row.attempt_count == 0
+
+        # Let reap_job lease expire -> requeued (attempt_count == 1)
+        assert await q.reap_expired_leases(s, now_utc=t0 + timedelta(seconds=61)) == {
+            "requeued": 1,
+            "dead_lettered": 0,
+        }
+        # Stale worker tries ack() then nack() while job is in 'queued'
+        await q.ack(s, reap_job.id)
+        assert await s.scalar(select(CrawlJob.status).where(CrawlJob.id == reap_job.id)) == "queued"
+        late_nack_queued = await q.nack(
+            s, reap_job.id, error_code="LATE_ERR", now_utc=t0 + timedelta(seconds=65)
+        )
+        assert late_nack_queued == "stale"
+        queued_row = (
+            await s.execute(
+                select(CrawlJob.status, CrawlJob.attempt_count).where(CrawlJob.id == reap_job.id)
+            )
+        ).one()
+        assert queued_row.status == "queued" and queued_row.attempt_count == 1
+
+        # Re-claim and expire again -> transitions to 'dead_letter' with 1 DLQ row
+        reclaimed = await q.claim_batch(
+            s, "worker-2", batch_size=5, lease_sec=60, now_utc=t0 + timedelta(minutes=10)
+        )
+        assert len(reclaimed) == 1 and reclaimed[0].id == reap_job.id
+        assert await q.reap_expired_leases(s, now_utc=t0 + timedelta(minutes=12)) == {
+            "requeued": 0,
+            "dead_lettered": 1,
+        }
+
+        # Stale nack/ack on 'dead_letter' must be ignored without duplicating DLQ row
+        late_nack_dl = await q.nack(
+            s, reap_job.id, error_code="LATE_ERR", now_utc=t0 + timedelta(minutes=13)
+        )
+        assert late_nack_dl == "stale"
+        await q.ack(s, reap_job.id)
+        dl_job = (
+            await s.execute(
+                select(CrawlJob.status, CrawlJob.attempt_count).where(CrawlJob.id == reap_job.id)
+            )
+        ).one()
+        assert dl_job.status == "dead_letter" and dl_job.attempt_count == 2
+        dl_ids = (
+            await s.scalars(select(IngestDeadLetter.id).where(IngestDeadLetter.job_id == reap_job.id))
+        ).all()
+        assert len(dl_ids) == 1
+        await s.commit()
+    await engine.dispose()
+
+
 def test_normalize_domain_host_and_settings_defaults() -> None:
     assert normalize_domain_host("https://www.thegioididong.com/dtdd/iphone-16") == "thegioididong.com"
     assert normalize_domain_host("http://TIKI.VN./p123.html") == "tiki.vn"
