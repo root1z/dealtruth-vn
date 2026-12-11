@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
+from dealtruth.api.platform_routes import platform_router
 from dealtruth.api.routes import router
 from dealtruth.config import get_settings
 from dealtruth.db.session import create_db_engine, create_session_factory, init_db
@@ -57,4 +58,5 @@ def create_app(
     )
     app.add_middleware(GZipMiddleware, minimum_size=500)
     app.include_router(router)
+    app.include_router(platform_router)
     return app
