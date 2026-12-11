@@ -40,6 +40,14 @@ class Settings(BaseSettings):
     worker_regular_hours: int = Field(default=6, ge=1, le=24)
     worker_min_request_interval_sec: float = Field(default=2.5, ge=1.0, le=30.0)
     alert_cooldown_hours: int = Field(default=6, ge=1, le=48)
+    lake_root_dir: str = Field(default="/data/lake")
+    telegram_ops_chat_id: str = Field(default="")
+    worker_global_max_concurrency: int = Field(default=8, ge=1, le=128)
+    crawl_job_lease_sec: int = Field(default=120, ge=5, le=3600)
+    bronze_flush_rows: int = Field(default=500, ge=1, le=50_000)
+    bronze_flush_interval_sec: int = Field(default=300, ge=1, le=86_400)
+    db_pool_recycle_sec: int = Field(default=1800, ge=30, le=86_400)
+    db_statement_timeout_ms: int = Field(default=15_000, ge=100, le=300_000)
 
     @property
     def cors_origins_list(self) -> list[str]:

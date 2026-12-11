@@ -3,8 +3,11 @@
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlparse
 
 from sqlalchemy import case, func, or_, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealtruth.adapters.base import clean_product_description, normalize_product_specs
@@ -15,6 +18,7 @@ from dealtruth.db.schema import (
     CanonicalProduct,
     IngestDeadLetter,
     PriceInterval,
+    SkuDealSnapshot,
     TrackedListing,
     TrackedSku,
     VoucherOffer,
@@ -22,6 +26,7 @@ from dealtruth.db.schema import (
 from dealtruth.engine.models import (
     ConditionalOffer,
     CrossShopQuote,
+    DealAnalysisResult,
     Platform,
     PriceObservation,
     SourceType,
@@ -34,6 +39,25 @@ def _ensure_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=UTC)
     return dt.astimezone(UTC)
+
+
+def normalize_domain_host(url: str) -> str:
+    """Extract normalized lowercase hostname without leading 'www.' or trailing dot."""
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    try:
+        parsed = urlparse(raw)
+        if parsed.scheme and not parsed.netloc:
+            return ""
+        if not parsed.scheme and not parsed.netloc:
+            parsed = urlparse(f"//{raw}")
+        host = (parsed.hostname or "").lower().rstrip(".")
+    except ValueError:
+        return ""
+    if host.startswith("www."):
+        host = host[4:]
+    return host[:128]
 
 
 def _state_fingerprint(
@@ -120,6 +144,7 @@ async def upsert_listing_and_sku(
         )
     ).first()
 
+    resolved_host = normalize_domain_host(url)
     if listing_row is None:
         listing = TrackedListing(
             canonical_product_id=canonical_product_id,
@@ -130,6 +155,7 @@ async def upsert_listing_and_sku(
             is_official_mall=is_official_mall,
             title=title or platform_item_id,
             url=url,
+            domain_host=resolved_host,
             thumbnail_url=clean_thumb,
             description=clean_desc,
             specs_json=clean_specs,
@@ -144,6 +170,10 @@ async def upsert_listing_and_sku(
         if listing_obj is not None:
             if url and url != listing_obj.url:
                 listing_obj.url = url
+                if resolved_host:
+                    listing_obj.domain_host = resolved_host
+            elif resolved_host and not listing_obj.domain_host:
+                listing_obj.domain_host = resolved_host
             if clean_thumb and clean_thumb != listing_obj.thumbnail_url:
                 listing_obj.thumbnail_url = clean_thumb
             if clean_desc and clean_desc != listing_obj.description:
@@ -196,6 +226,9 @@ async def record_observation_interval(
     obs: PriceObservation,
 ) -> int:
     """Persist an observation using lossless state-interval compression with idempotency."""
+    if session.bind and session.bind.dialect.name == "postgresql":
+        await session.execute(select(TrackedSku.id).where(TrackedSku.id == sku_id).with_for_update())
+
     ts = _ensure_utc(obs.valid_from)
     ts_end = _ensure_utc(obs.valid_to) if obs.valid_to is not None else ts
     bd = calculate_price_layers(obs)
@@ -323,6 +356,10 @@ async def record_dead_letter(
     platform: str,
     error_reason: str,
     raw_payload: str,
+    *,
+    error_code: str = "UNKNOWN",
+    schema_version: str = "1.0",
+    job_id: int | None = None,
 ) -> None:
     session.add(
         IngestDeadLetter(
@@ -330,8 +367,77 @@ async def record_dead_letter(
             platform=platform[:32],
             error_reason=error_reason[:512],
             raw_payload=raw_payload[:50_000],
+            error_code=(error_code or "UNKNOWN")[:64],
+            schema_version=(schema_version or "1.0")[:16],
+            job_id=job_id,
         )
     )
+    await session.flush()
+
+
+async def upsert_sku_deal_snapshot(
+    session: AsyncSession,
+    sku_id: int,
+    analysis: DealAnalysisResult,
+    observed_at: datetime,
+) -> None:
+    """Materialize the latest deal analysis into the Gold sku_deal_snapshots serving table."""
+    now_utc = datetime.now(UTC)
+    obs_utc = _ensure_utc(observed_at)
+    baseline = analysis.baseline
+    cross = analysis.cross_shop
+    cb = analysis.current_breakdown
+    payload = {
+        "sku_id": sku_id,
+        "verdict": analysis.verdict.value,
+        "confidence": analysis.confidence.value,
+        "effective_public_price_vnd": cb.effective_public_price_vnd,
+        "selling_price_vnd": cb.selling_price_vnd,
+        "original_price_vnd": cb.original_price_vnd,
+        "conditional_promo_price_vnd": cb.conditional_promo_price_vnd,
+        "old_normal_price_vnd": baseline.old_normal_price_vnd if baseline else None,
+        "min_30d_price_vnd": baseline.min_30d_price_vnd if baseline else None,
+        "min_90d_price_vnd": baseline.min_90d_price_vnd if baseline else None,
+        "delta_vs_old_vnd": analysis.delta_vs_old_vnd,
+        "delta_vs_old_pct": analysis.delta_vs_old_pct,
+        "traps_json": [t.code.value for t in analysis.traps],
+        "summary_vi": analysis.summary_vi,
+        "clean_observed_days": float(baseline.clean_observed_days) if baseline else 0.0,
+        "peer_count": cross.peer_count,
+        "peer_min_price_vnd": cross.min_peer_price_vnd,
+        "peer_min_shop": cross.min_peer_shop[:255] if cross.min_peer_shop else None,
+        "last_observed_at": obs_utc,
+        "computed_at": now_utc,
+    }
+    update_cols = {k: v for k, v in payload.items() if k != "sku_id"}
+    dialect_name = session.bind.dialect.name if session.bind else ""
+    if dialect_name == "postgresql":
+        stmt = (
+            pg_insert(SkuDealSnapshot)
+            .values(**payload)
+            .on_conflict_do_update(index_elements=[SkuDealSnapshot.sku_id], set_=update_cols)
+        )
+        await session.execute(stmt)
+    elif dialect_name == "sqlite":
+        stmt = (
+            sqlite_insert(SkuDealSnapshot)
+            .values(**payload)
+            .on_conflict_do_update(index_elements=[SkuDealSnapshot.sku_id], set_=update_cols)
+        )
+        await session.execute(stmt)
+    else:
+        existing_id = await session.scalar(
+            select(SkuDealSnapshot.sku_id).where(SkuDealSnapshot.sku_id == sku_id)
+        )
+        if existing_id is None:
+            session.add(SkuDealSnapshot(**payload))
+        else:
+            await session.execute(
+                update(SkuDealSnapshot).where(SkuDealSnapshot.sku_id == sku_id).values(**update_cols)
+            )
+    cached = session.identity_map.get((SkuDealSnapshot, (sku_id,), None))
+    if cached is not None:
+        session.expire(cached)
     await session.flush()
 
 
