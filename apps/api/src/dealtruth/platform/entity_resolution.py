@@ -6,7 +6,7 @@ from statistics import median
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,13 +18,22 @@ from dealtruth.adapters.discovery import (
     infer_category_from_query,
     normalize_vi_ascii,
 )
+from dealtruth.db.repository import (
+    load_cross_shop_quotes_for_canonicals,
+    load_observations_for_skus,
+    load_peer_prices_for_listings,
+    upsert_sku_deal_snapshot,
+)
 from dealtruth.db.schema import (
     CanonicalProduct,
     EntityMatchCandidate,
     PriceInterval,
+    SkuDealSnapshot,
     TrackedListing,
     TrackedSku,
 )
+from dealtruth.engine.baseline import split_current_and_history
+from dealtruth.engine.detector import evaluate_sku_deal
 
 _TIER_ORDER: tuple[str, ...] = ("pro", "max", "ultra", "plus", "mini", "lite", "fe", "se", "air", "anc")
 _TIER_PATTERN = re.compile(r"\b(" + "|".join(_TIER_ORDER) + r")\b")
@@ -96,8 +105,56 @@ _SAMSUNG_ECOSYSTEM_RE = re.compile(r"\bgalaxy\b")
 _ACCESSORY_WORD_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
     re.compile(rf"\b{re.escape(term.strip())}\b")
     for term in _ACCESSORY_QUERY_TERMS
-    if term.strip()
+    if term.strip() and term.strip() != "skin"
 ) + (re.compile(r"\bpin\s+(?:sac\s+)?du\s+phong\b"),)
+_TECH_SKIN_ACCESSORY_RE = re.compile(
+    r"\b(?:skin\s+dan|dan\s+skin|mieng\s+dan\s+skin|decal\s+skin|"
+    r"skin\s+(?:laptop|macbook|iphone|ipad|airpods|dien\s+thoai))\b"
+)
+_SKINCARE_CONTEXT_RE = re.compile(
+    r"\b(?:sua\s+rua\s+mat|kem|serum|toner|nuoc\s+tay\s+trang|chong\s+nang|"
+    r"spf\d*|aqua|perfecting|kind\s+to\s+skin|skincare|lotion|cleanser|"
+    r"moisturizer|essence|bha|aha|retinol|niacinamide)\b"
+)
+_EXTRA_FMCG_BRANDS_AND_TERMS: tuple[str, ...] = (
+    "shiseido",
+    "eucerin",
+    "paula's choice",
+    "paulas choice",
+    "the ordinary",
+    "skin aqua",
+    "senka",
+    "klairs",
+    "some by mi",
+    "innisfree",
+    "laneige",
+    "kiehl's",
+    "kiehls",
+    "vaseline",
+    "nivea",
+    "garnier",
+    "vichy",
+    "cetaphil",
+    "obagi",
+    "skinceuticals",
+    "kind to skin",
+    "skin perfecting",
+    "facial wash",
+    "cleanser",
+    "moisturizer",
+    "toner",
+    "sunscreen",
+    "spf",
+    "bha",
+    "aha",
+    "retinol",
+    "niacinamide",
+    "hyaluronic",
+    "nuoc hoa hong",
+    "sua tam",
+    "dau xa",
+    "kem duong",
+)
 
 _VN_MARKETING_NOISE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bchinh\s+hang\s+vn/a\b"),
@@ -125,7 +182,36 @@ _TECH_DESCRIPTOR_NOISE_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 
 _NON_MODEL_UNIT_RE = re.compile(
-    r"^\d+(?:[.,]\d+)?(?:gb|tb|mb|mah|wh|w|v|a|hz|inch|mm|cm|ml|lit|l|g|gr|gam|kg|mg|k|mp|px|fps|spf\d*)$"
+    r"^\d+(?:[.,]\d+)?(?:gb|tb|mb|mah|wh|w|v|a|hz|inch|mm|cm|ml|lit|l|g|gr|gam|kg|mg|k|mp|px|fps)$"
+)
+_PREFIXED_SPEC_TOKEN_RE = re.compile(
+    r"^(?:spf\d+\+?|pa\++|pd\d+w?|qc\d+(?:\.\d+)?|usb\d+|gen\d+|v\d+\.\d+|bt\d+(?:\.\d+)?|wifi\d+[a-z]?)$"
+)
+_NON_MODEL_LINE_WORDS = frozenset(
+    {
+        "bao",
+        "hanh",
+        "thang",
+        "nam",
+        "ngay",
+        "hop",
+        "goi",
+        "chai",
+        "loc",
+        "thung",
+        "combo",
+        "set",
+        "ram",
+        "ssd",
+        "inch",
+        "phien",
+        "ban",
+        "mau",
+        "doi",
+        "the",
+        "he",
+        "cho",
+    }
 )
 _ALNUM_CODE_RE = re.compile(r"\b([a-z]{1,6}-?\d+[a-z0-9-]*)\b")
 _APPLE_MPN_RE = re.compile(r"\b([a-z0-9]{5,7}(?:za|vn|zp|ll)/a)\b")
@@ -163,7 +249,7 @@ class MatchCandidateScore(BaseModel):
 
 
 def _normalize_brand_value(raw: str) -> str:
-    cleaned = normalize_vi_ascii(raw)
+    cleaned = normalize_vi_ascii(raw).rstrip(".")
     if cleaned in _EMPTY_SPEC_BRANDS:
         return ""
     if cleaned in _BRAND_ALIASES:
@@ -186,15 +272,21 @@ def _extract_spec_map(specs: list[dict[str, str]] | None) -> dict[str, str]:
 
 
 def _extract_brand(ascii_title: str, spec_map: dict[str, str]) -> str:
-    for alias in _BRAND_SORTED_KEYS:
-        if re.search(rf"\b{re.escape(alias)}\b", ascii_title):
-            return _BRAND_ALIASES[alias]
-
     for spec_key in ("thuong hieu", "brand", "hang", "hang san xuat", "nha san xuat"):
         if spec_key in spec_map:
             b = _normalize_brand_value(spec_map[spec_key])
             if b:
                 return b
+
+    best_match: tuple[int, int, str] | None = None
+    for alias in _BRAND_SORTED_KEYS:
+        m = re.search(rf"\b{re.escape(alias)}\b", ascii_title)
+        if m is not None:
+            candidate = (m.start(), -len(alias), _BRAND_ALIASES[alias])
+            if best_match is None or candidate < best_match:
+                best_match = candidate
+    if best_match is not None:
+        return best_match[2]
 
     if _APPLE_ECOSYSTEM_RE.search(ascii_title):
         return "apple"
@@ -203,10 +295,16 @@ def _extract_brand(ascii_title: str, spec_map: dict[str, str]) -> str:
     return ""
 
 
-def _detect_is_accessory(ascii_title: str) -> bool:
+def _detect_is_accessory(ascii_title: str, category: str) -> bool:
     if _ACCESSORY_TITLE_RE.search(ascii_title):
         return True
-    return any(pat.search(ascii_title) for pat in _ACCESSORY_WORD_PATTERNS)
+    if any(pat.search(ascii_title) for pat in _ACCESSORY_WORD_PATTERNS):
+        return True
+    if _TECH_SKIN_ACCESSORY_RE.search(ascii_title):
+        return True
+    if category != "cosmetics_fmcg" and re.search(r"\bskin\b", ascii_title):
+        return not _SKINCARE_CONTEXT_RE.search(ascii_title)
+    return False
 
 
 def _extract_gtin_mpn(ascii_title: str, spec_map: dict[str, str]) -> str | None:
@@ -358,14 +456,17 @@ def _extract_model_and_generation(
     if re.search(r"\bairpods\b", ascii_title):
         return "AIRPODS", None
 
-    mac_ipad_m = re.search(
-        r"\b(macbook|ipad)(?:\s+(?:pro|air|mini))?(?:\s+\d{2}(?:\.\d)?(?:\s*(?:inch|\"))?)?\s+(m\d+)\b",
-        ascii_title,
-    )
-    if mac_ipad_m:
-        line = mac_ipad_m.group(1).upper()
-        gen = mac_ipad_m.group(2).lower()
-        return f"{line}-{gen.upper()}", gen
+    mac_line_m = re.search(r"\b(macbook|ipad)\b", ascii_title)
+    if mac_line_m:
+        line = mac_line_m.group(1).upper()
+        chip_m = re.search(r"\b(m[1-9]\d?)\b", ascii_title)
+        if chip_m:
+            gen = chip_m.group(1).lower()
+            return f"{line}-{gen.upper()}", gen
+        gen_m = re.search(r"\bgen\s*(\d{1,2})\b", ascii_title)
+        if gen_m:
+            gen = gen_m.group(1)
+            return f"{line}-GEN{gen}", gen
 
     watch_m = re.search(
         r"\b(?:apple\s+)?watch(?:\s+(?:series|s|ultra|se))?\s*(\d{1,2})\b",
@@ -392,7 +493,7 @@ def _extract_model_and_generation(
     # 2) Alphanumeric model codes (e.g., WH-1000XM5, A1689, SRS-XB13, H2O, B5)
     for m in _ALNUM_CODE_RE.finditer(ascii_title):
         tok = m.group(1)
-        if _NON_MODEL_UNIT_RE.match(tok):
+        if _NON_MODEL_UNIT_RE.match(tok) or _PREFIXED_SPEC_TOKEN_RE.match(tok):
             continue
         if tok in ("0%", "100%", "4g", "5g"):
             continue
@@ -407,11 +508,20 @@ def _extract_model_and_generation(
             gen = tok
         return tok.upper(), gen
 
-    # 3) Brand + bare generation number (e.g. "Xiaomi 14", "Marshall Emberton 2")
+    # 3) Brand + optional model line + bare generation number (e.g. "Xiaomi 14", "Marshall Emberton 2")
     if brand:
-        bn_m = re.search(rf"\b{re.escape(brand)}\s+(?:[a-z]+\s+)?(\d{{1,2}})\b", ascii_title)
-        if bn_m:
-            gen = bn_m.group(1)
+        for bn_m in re.finditer(
+            rf"\b{re.escape(brand)}\s+(?:([a-z]+(?:\s+[a-z]+)?)\s+)?(\d{{1,2}})\b"
+            r"(?!\s*(?:thang|nam|ngay|hop|goi|chai|ml|lit|l|g|gr|gam|kg|gb|tb|w|mah|inch|%)\b)",
+            ascii_title,
+        ):
+            raw_mid = (bn_m.group(1) or "").strip()
+            mid_words = [w for w in raw_mid.split() if w not in _TIER_ORDER] if raw_mid else []
+            if any(w in _NON_MODEL_LINE_WORDS for w in mid_words):
+                continue
+            gen = bn_m.group(2)
+            if mid_words:
+                return f"{'-'.join(w.upper() for w in mid_words)}-{gen}", gen
             return f"{brand.upper()}-{gen}", gen
 
     # 4) Spec fallback for explicit Model / Ma san pham
@@ -426,7 +536,10 @@ def _extract_model_and_generation(
 
 
 def _clean_normalized_name(ascii_title: str, category: str) -> str:
-    txt = ascii_title
+    txt = _ROMAN_GEN_RE.sub(
+        lambda m: f"{m.group(1)} {_ROMAN_MAP[m.group(2)]}",
+        ascii_title,
+    )
     for pat in _VN_MARKETING_NOISE_PATTERNS:
         txt = pat.sub(" ", txt)
     if category == "tech_appliance":
@@ -481,7 +594,7 @@ def extract_product_signature(
     )
     spec_map = _extract_spec_map(specs)
 
-    is_accessory = _detect_is_accessory(ascii_title)
+    is_accessory = _detect_is_accessory(ascii_title, category)
     brand = _extract_brand(ascii_title, spec_map)
     gtin_mpn = _extract_gtin_mpn(ascii_title, spec_map)
     ram_gb, storage_gb = _extract_ram_storage(ascii_title, spec_map)
@@ -498,7 +611,10 @@ def extract_product_signature(
         core = [
             t.upper()
             for t in tokens_list
-            if t not in skip and not _NON_MODEL_UNIT_RE.match(t) and len(t) >= 2
+            if t not in skip
+            and not _NON_MODEL_UNIT_RE.match(t)
+            and not _PREFIXED_SPEC_TOKEN_RE.match(t)
+            and len(t) >= 2
         ]
         if core:
             model_code = "-".join(core[:3])[:64]
@@ -702,6 +818,20 @@ def score_canonical_match(
     )
 
 
+def _brand_filter_values(brand: str) -> tuple[str, ...]:
+    aliases: set[str] = {brand}
+    for alias_key, canonical_val in _BRAND_ALIASES.items():
+        if canonical_val == brand:
+            aliases.add(alias_key)
+            if alias_key.endswith(" inc"):
+                aliases.add(f"{alias_key}.")
+    if brand == "loreal":
+        aliases.add("l'oréal")
+    aliases.update(_EMPTY_SPEC_BRANDS)
+    aliases.update({"đang cập nhật", "khác"})
+    return tuple(sorted(aliases))
+
+
 def _build_pg_blocking_stmt(listing_sig: ProductSignature, category: str):
     q = listing_sig.normalized_name
     sim_expr = func.greatest(
@@ -732,10 +862,7 @@ def _build_pg_blocking_stmt(listing_sig: ProductSignature, category: str):
     )
     if listing_sig.brand:
         stmt = stmt.where(
-            or_(
-                func.lower(CanonicalProduct.brand) == listing_sig.brand,
-                func.lower(CanonicalProduct.brand).in_(("", "generic", "unknown")),
-            )
+            func.lower(CanonicalProduct.brand).in_(_brand_filter_values(listing_sig.brand))
         )
     return stmt.order_by(sim_expr.desc()).limit(15)
 
@@ -929,6 +1056,106 @@ async def _upsert_entity_match_candidate(
     await session.flush()
 
 
+def _infer_listing_category(title: str, specs: list[dict[str, str]] | None = None) -> str:
+    if infer_category_from_query(title) == "cosmetics_fmcg":
+        return "cosmetics_fmcg"
+    ascii_title = normalize_vi_ascii(title)
+    if any(re.search(rf"\b{re.escape(kw)}\b", ascii_title) for kw in _EXTRA_FMCG_BRANDS_AND_TERMS):
+        return "cosmetics_fmcg"
+    spec_map = _extract_spec_map(specs)
+    spec_brand = ""
+    for key in ("thuong hieu", "brand", "hang", "hang san xuat", "nha san xuat"):
+        if key in spec_map:
+            spec_brand = _normalize_brand_value(spec_map[key])
+            if spec_brand:
+                break
+    if spec_brand in _EXTRA_FMCG_BRANDS_AND_TERMS or spec_brand in (
+        "la roche-posay",
+        "anessa",
+        "cerave",
+        "bioderma",
+        "neutrogena",
+        "loreal",
+        "simple",
+        "th true milk",
+        "vinamilk",
+    ):
+        return "cosmetics_fmcg"
+    return "tech_appliance"
+
+
+async def _refresh_gold_snapshots_for_canonical_change(
+    session: AsyncSession,
+    listing_id: int,
+    canonical_ids: tuple[int | None, ...],
+) -> None:
+    """Recompute Gold sku_deal_snapshots for the listing and sibling SKUs in affected canonicals."""
+    affected_cids = list(dict.fromkeys(int(cid) for cid in canonical_ids if cid is not None))
+    where_clause = TrackedSku.listing_id == listing_id
+    if affected_cids:
+        where_clause = or_(where_clause, TrackedListing.canonical_product_id.in_(affected_cids))
+
+    sku_rows = (
+        await session.execute(
+            select(
+                TrackedSku.id.label("sku_id"),
+                TrackedSku.listing_id,
+                TrackedListing.canonical_product_id,
+            )
+            .join(TrackedListing, TrackedListing.id == TrackedSku.listing_id)
+            .where(where_clause)
+        )
+    ).all()
+    if not sku_rows:
+        return
+
+    sku_ids = [int(r.sku_id) for r in sku_rows]
+    listing_ids = list(dict.fromkeys(int(r.listing_id) for r in sku_rows))
+    all_cids = list(
+        dict.fromkeys(
+            [
+                *affected_cids,
+                *(int(r.canonical_product_id) for r in sku_rows if r.canonical_product_id is not None),
+            ]
+        )
+    )
+
+    obs_by_sku = await load_observations_for_skus(session, sku_ids)
+    peers_by_listing = await load_peer_prices_for_listings(session, listing_ids)
+    cross_by_canonical = await load_cross_shop_quotes_for_canonicals(session, all_cids)
+
+    zero_obs_sku_ids: list[int] = []
+    for r in sku_rows:
+        sid = int(r.sku_id)
+        lid = int(r.listing_id)
+        cid = int(r.canonical_product_id) if r.canonical_product_id is not None else None
+        history = obs_by_sku.get(sid, [])
+        if not history:
+            zero_obs_sku_ids.append(sid)
+            continue
+        current_obs, prior_obs, eval_ts = split_current_and_history(history)
+        peers = [price for peer_sid, price in peers_by_listing.get(lid, {}).items() if peer_sid != sid]
+        cross = (
+            [quote for peer_lid, quote in cross_by_canonical.get(cid, []) if peer_lid != lid]
+            if cid is not None
+            else []
+        )
+        analysis = evaluate_sku_deal(
+            current_obs,
+            prior_obs,
+            now_ts=eval_ts,
+            listing_peer_selling_prices=peers,
+            cross_shop_quotes=cross,
+        )
+        await upsert_sku_deal_snapshot(session, sid, analysis, eval_ts)
+
+    if zero_obs_sku_ids:
+        await session.execute(
+            delete(SkuDealSnapshot).where(SkuDealSnapshot.sku_id.in_(zero_obs_sku_ids))
+        )
+        await session.flush()
+
+
 async def resolve_listing_canonical(
     session: AsyncSession,
     listing_id: int,
@@ -990,10 +1217,11 @@ async def resolve_listing_canonical(
         .order_by(PriceInterval.last_confirmed_at.desc())
         .limit(1)
     )
-    category = infer_category_from_query(listing_row.title)
+    listing_specs = listing_row.specs_json if isinstance(listing_row.specs_json, list) else None
+    category = _infer_listing_category(listing_row.title, listing_specs)
     listing_sig = extract_product_signature(
         listing_row.title,
-        listing_row.specs_json if isinstance(listing_row.specs_json, list) else None,
+        listing_specs,
         category,
         price_vnd=int(latest_price) if latest_price is not None else None,
     )
@@ -1042,6 +1270,11 @@ async def resolve_listing_canonical(
                 .execution_options(synchronize_session="fetch")
             )
             await session.flush()
+            await _refresh_gold_snapshots_for_canonical_change(
+                session,
+                listing_id,
+                (best.candidate_canonical_id,),
+            )
 
     return best
 
@@ -1069,6 +1302,10 @@ async def apply_match_decision(
     if cand_row is None:
         raise LookupError(f"EntityMatchCandidate {candidate_id} not found")
 
+    old_canonical_id = await session.scalar(
+        select(TrackedListing.canonical_product_id).where(TrackedListing.id == cand_row.listing_id)
+    )
+
     now_utc = datetime.now(UTC)
     clean_reviewer = reviewed_by.strip()[:64] or "ops"
     await session.execute(
@@ -1084,6 +1321,7 @@ async def apply_match_decision(
     )
 
     assigned_canonical_id: int | None = None
+    refresh_cids: tuple[int | None, ...] = ()
     if decision == "approved":
         assigned_canonical_id = int(cand_row.candidate_canonical_id)
         await session.execute(
@@ -1092,6 +1330,7 @@ async def apply_match_decision(
             .values(canonical_product_id=assigned_canonical_id)
             .execution_options(synchronize_session="fetch")
         )
+        refresh_cids = (old_canonical_id, assigned_canonical_id)
     else:
         await session.execute(
             update(TrackedListing)
@@ -1102,8 +1341,16 @@ async def apply_match_decision(
             .values(canonical_product_id=None)
             .execution_options(synchronize_session="fetch")
         )
+        if old_canonical_id == cand_row.candidate_canonical_id:
+            refresh_cids = (old_canonical_id,)
 
     await session.flush()
+    if refresh_cids:
+        await _refresh_gold_snapshots_for_canonical_change(
+            session,
+            int(cand_row.listing_id),
+            refresh_cids,
+        )
     return {
         "candidate_id": int(cand_row.id),
         "listing_id": int(cand_row.listing_id),

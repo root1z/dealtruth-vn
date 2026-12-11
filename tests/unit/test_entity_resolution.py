@@ -173,3 +173,87 @@ def test_real_vn_tech_variants_and_pg_trigram_query_compile() -> None:
     )
     assert "similarity(canonical_products.normalized_name" in sql_str
     assert "LIMIT" in sql_str
+
+
+def test_brand_extraction_prefers_specs_and_earliest_alias() -> None:
+    anker_compat = extract_product_signature(
+        "Pin sạc dự phòng Anker 20000mAh cho Samsung / iPhone",
+        [],
+        "tech_appliance",
+        650_000,
+    )
+    assert anker_compat.brand == "anker"
+
+    spec_wins = extract_product_signature(
+        "Pin sạc dự phòng Anker 20000mAh cho Samsung / iPhone",
+        [{"label": "Thương hiệu", "value": "Baseus"}],
+        "tech_appliance",
+        650_000,
+    )
+    assert spec_wins.brand == "baseus"
+
+
+def test_model_extraction_chip_order_intermediate_line_and_prefixed_units() -> None:
+    mac_chip_first = extract_product_signature(
+        "MacBook Air M3 13.6 inch 8GB 256GB", [], "tech_appliance", 27_990_000
+    )
+    mac_size_first = extract_product_signature(
+        "MacBook Air 13 inch M3 8GB 256GB", [], "tech_appliance", 27_490_000
+    )
+    assert mac_chip_first.model_code == "MACBOOK-M3"
+    assert mac_size_first.model_code == "MACBOOK-M3"
+    assert mac_chip_first.generation_num == "m3"
+    assert mac_size_first.generation_num == "m3"
+
+    emb_num = extract_product_signature("Loa Marshall Emberton 2", [], "tech_appliance", 3_990_000)
+    emb_rom = extract_product_signature("Loa Marshall Emberton II", [], "tech_appliance", 4_190_000)
+    stan_num = extract_product_signature("Loa Marshall Stanmore 2", [], "tech_appliance", 6_990_000)
+    assert emb_num.model_code == "EMBERTON-2" and emb_num.generation_num == "2"
+    assert emb_rom.model_code == "EMBERTON-2" and emb_rom.generation_num == "2"
+    assert stan_num.model_code == "STANMORE-2" and stan_num.generation_num == "2"
+
+    emb_match = score_canonical_match(emb_num, emb_rom)
+    assert emb_match.veto_reason is None
+    assert emb_match.match_score >= 0.90
+    assert emb_match.decision == "auto_approved"
+
+    emb_vs_stan = score_canonical_match(emb_num, stan_num)
+    assert emb_vs_stan.decision == "rejected"
+
+    anessa = extract_product_signature(
+        "Kem chống nắng Anessa SPF50 60ml", [], "cosmetics_fmcg", 450_000
+    )
+    anker_pd = extract_product_signature(
+        "Pin sạc dự phòng Anker PD20W A1689", [], "tech_appliance", 690_000
+    )
+    assert anessa.model_code != "SPF50"
+    assert anker_pd.model_code == "A1689"
+
+
+def test_pg_blocking_brand_filter_includes_aliases_and_empty_brands() -> None:
+    loreal_sig = extract_product_signature(
+        "Nước tẩy trang L'Oréal Micellar Water 400ml", [], "cosmetics_fmcg", 180_000
+    )
+    compiled = _build_pg_blocking_stmt(loreal_sig, "cosmetics_fmcg").compile(
+        dialect=postgresql.dialect()
+    )
+    flat_params = {str(v) for val in compiled.params.values() for v in (val if isinstance(val, (list, tuple)) else [val])}
+    assert "l'oreal" in flat_params
+    assert "generic" in flat_params
+    assert "unknown" in flat_params
+
+
+def test_skincare_skin_titles_not_flagged_as_accessories_and_tech_skin_still_flagged() -> None:
+    for title in (
+        "Simple Kind To Skin Sữa rửa mặt 150ml",
+        "Kem chống nắng Skin Aqua Tone Up UV 50g",
+        "Paula's Choice Skin Perfecting 2% BHA 118ml",
+    ):
+        sig_fmcg = extract_product_signature(title, [], "cosmetics_fmcg", 250_000)
+        sig_tech = extract_product_signature(title, [], "tech_appliance", 250_000)
+        assert sig_fmcg.is_accessory is False
+        assert sig_tech.is_accessory is False
+
+    for acc_title in ("Skin dán MacBook Air M3", "Skin iPhone 16 Pro"):
+        acc_sig = extract_product_signature(acc_title, [], "tech_appliance", 150_000)
+        assert acc_sig.is_accessory is True
