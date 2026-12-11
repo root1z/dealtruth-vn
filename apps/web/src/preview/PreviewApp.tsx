@@ -111,6 +111,46 @@ function glyphColorClass(kind: ProductKindKey): string {
   }
 }
 
+function ProductThumb({
+  thumbnailUrl,
+  title,
+  kind,
+  hero = false,
+}: {
+  thumbnailUrl?: string;
+  title: string;
+  kind: ProductKindKey;
+  hero?: boolean;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const clean = (thumbnailUrl ?? "").trim();
+  const validHttp = /^https?:\/\//i.test(clean);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [clean]);
+
+  if (validHttp && !imgFailed) {
+    return (
+      <span className={hero ? "dtp-hero-thumb" : "dtp-item-thumb"}>
+        <img
+          src={clean}
+          alt={title}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+        />
+      </span>
+    );
+  }
+  const glyphCls = glyphColorClass(kind);
+  return (
+    <span className={`dtp-item-glyph ${glyphCls}`}>
+      <ProductGlyph kind={kind} />
+    </span>
+  );
+}
+
 function extractSlugKeywords(rawUrl: string): string {
   try {
     const u = new URL(rawUrl.trim());
@@ -727,12 +767,19 @@ export default function PreviewApp() {
                     </div>
 
                     <div className="dtp-mockup-body">
-                      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-                        <div>
-                          <div className="dtp-display" style={{ fontSize: 21, fontWeight: 800, color: "var(--dtp-ink)", lineHeight: 1.2 }}>
-                            {formatPriceVnd(featuredItem.effective_public_price_vnd)}
-                          </div>
-                          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--dtp-ink-2)", marginTop: 4 }} className="dtp-num">
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flex: 1 }}>
+                          <ProductThumb
+                            thumbnailUrl={featuredItem.thumbnail_url}
+                            title={featuredItem.title}
+                            kind={inferProductKind(featuredItem.title, featuredItem.category).key}
+                            hero
+                          />
+                          <div style={{ minWidth: 0 }}>
+                            <div className="dtp-display" style={{ fontSize: 21, fontWeight: 800, color: "var(--dtp-ink)", lineHeight: 1.2 }}>
+                              {formatPriceVnd(featuredItem.effective_public_price_vnd)}
+                            </div>
+                            <div style={{ fontSize: 13, fontWeight: 600, color: "var(--dtp-ink-2)", marginTop: 4 }} className="dtp-num">
                             {featuredItem.original_price_vnd &&
                             featuredItem.effective_public_price_vnd &&
                             featuredItem.original_price_vnd > featuredItem.effective_public_price_vnd
@@ -741,6 +788,7 @@ export default function PreviewApp() {
                             {featuredItem.peer_min_price_vnd && featuredItem.peer_min_shop
                               ? ` • ${featuredItem.peer_min_shop.split("(")[0].trim()}: ${formatPriceVnd(featuredItem.peer_min_price_vnd)}`
                               : ""}
+                            </div>
                           </div>
                         </div>
                         <span className="dtp-verdict good">
@@ -1049,9 +1097,11 @@ export default function PreviewApp() {
                             </div>
 
                             <div className="dtp-card-body" style={{ marginTop: 12 }}>
-                              <span className={`dtp-item-glyph ${glyphCls}`}>
-                                <ProductGlyph kind={kind.key} />
-                              </span>
+                              <ProductThumb
+                                thumbnailUrl={item.thumbnail_url}
+                                title={item.title}
+                                kind={kind.key}
+                              />
                               <div style={{ minWidth: 0, flex: 1 }}>
                                 <div className="dtp-card-title">{item.title}</div>
                                 <div className="dtp-card-sku">{kind.groupLabel}</div>

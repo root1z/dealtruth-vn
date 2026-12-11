@@ -88,6 +88,7 @@ async def upsert_listing_and_sku(
     platform: str,
     platform_item_id: str,
     url: str,
+    thumbnail_url: str = "",
     title: str = "",
     shop_id: str = "",
     shop_name: str = "",
@@ -102,6 +103,8 @@ async def upsert_listing_and_sku(
     target_price_vnd: int | None = None,
     alert_min_discount_pct: float | None = None,
 ) -> tuple[int, int]:
+    raw_thumb = (thumbnail_url or "").strip()
+    clean_thumb = raw_thumb[:1024] if raw_thumb.startswith(("http://", "https://")) else ""
     listing_row = (
         await session.execute(
             select(TrackedListing.id)
@@ -122,6 +125,7 @@ async def upsert_listing_and_sku(
             is_official_mall=is_official_mall,
             title=title or platform_item_id,
             url=url,
+            thumbnail_url=clean_thumb,
             poll_mode=poll_mode or "extension_only",
         )
         session.add(listing)
@@ -133,6 +137,8 @@ async def upsert_listing_and_sku(
         if listing_obj is not None:
             if url and url != listing_obj.url:
                 listing_obj.url = url
+            if clean_thumb and clean_thumb != listing_obj.thumbnail_url:
+                listing_obj.thumbnail_url = clean_thumb
             if title and (not listing_obj.title or listing_obj.title == listing_obj.platform_item_id):
                 listing_obj.title = title
             if shop_name and not listing_obj.shop_name:

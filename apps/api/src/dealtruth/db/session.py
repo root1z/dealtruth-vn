@@ -49,6 +49,18 @@ def _ensure_affiliate_click_columns(sync_conn) -> None:
     )
 
 
+def _ensure_tracked_listing_columns(sync_conn) -> None:
+    """Idempotently add thumbnail_url column to existing tracked_listings tables."""
+    insp = inspect(sync_conn)
+    if "tracked_listings" not in insp.get_table_names():
+        return
+    cols = {col["name"] for col in insp.get_columns("tracked_listings")}
+    if "thumbnail_url" not in cols:
+        sync_conn.execute(
+            text("ALTER TABLE tracked_listings ADD COLUMN thumbnail_url VARCHAR(1024) NOT NULL DEFAULT ''")
+        )
+
+
 async def init_db(engine: AsyncEngine) -> None:
     """Create schema tables if they do not exist (tests / local dev)."""
     async with engine.begin() as conn:
@@ -56,3 +68,4 @@ async def init_db(engine: AsyncEngine) -> None:
             await conn.execute(text("SELECT pg_advisory_xact_lock(742839104)"))
         await conn.run_sync(Base.metadata.create_all)
         await conn.run_sync(_ensure_affiliate_click_columns)
+        await conn.run_sync(_ensure_tracked_listing_columns)

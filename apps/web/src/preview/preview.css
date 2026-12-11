@@ -1022,6 +1022,66 @@ html[data-dt-surface="preview"] body::before {
   background: var(--dtp-coral);
 }
 
+.dtp-item-thumb,
+.dtp-hero-thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  border: 3px solid var(--dtp-border);
+  box-shadow: 4px 4px 0 #17140d;
+  background: #ffffff;
+  padding: 4px;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.dtp-hero-thumb {
+  width: 56px;
+  height: 56px;
+}
+
+.dtp-drawer-thumb {
+  width: 84px;
+  height: 84px;
+  border-radius: 16px;
+  border: 3px solid var(--dtp-border);
+  box-shadow: 5px 5px 0 #17140d;
+  background: #ffffff;
+  padding: 5px;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.dtp-item-thumb img,
+.dtp-hero-thumb img,
+.dtp-drawer-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.dtp-chart-progress-note {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--dtp-info-bg);
+  border: 2.5px solid var(--dtp-border);
+  box-shadow: 3px 3px 0 #17140d;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--dtp-info);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .dtp-card-title {
   margin: 0;
   font-family: "Bricolage Grotesque", "Be Vietnam Pro", system-ui, sans-serif;

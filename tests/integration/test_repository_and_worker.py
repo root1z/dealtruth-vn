@@ -211,3 +211,73 @@ async def test_configure_scheduler_sets_misfire_grace_and_immediate_startup_poll
         assert job.misfire_grace_time is not None and job.misfire_grace_time >= 1800
 
     await engine.dispose()
+
+
+async def test_init_db_migrates_tracked_listing_thumbnail_and_upsert_validates(tmp_path) -> None:
+    import sqlite3
+
+    db_path = tmp_path / "legacy_listings.db"
+    con = sqlite3.connect(db_path)
+    con.execute(
+        """
+        CREATE TABLE tracked_listings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            canonical_product_id INTEGER,
+            platform VARCHAR(32) NOT NULL,
+            platform_item_id VARCHAR(128) NOT NULL,
+            shop_id VARCHAR(128) NOT NULL DEFAULT '',
+            shop_name VARCHAR(255) NOT NULL DEFAULT '',
+            is_official_mall BOOLEAN NOT NULL DEFAULT 0,
+            title VARCHAR(512) NOT NULL DEFAULT '',
+            url VARCHAR(1024) NOT NULL,
+            poll_mode VARCHAR(32) NOT NULL DEFAULT 'extension_only',
+            last_polled_at DATETIME,
+            last_error_code VARCHAR(64),
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    con.execute(
+        """
+        INSERT INTO tracked_listings (platform, platform_item_id, title, url)
+        VALUES ('cellphones', 'cps-legacy', 'Legacy Item', 'https://cellphones.com.vn/legacy.html')
+        """
+    )
+    con.commit()
+    con.close()
+
+    engine = create_db_engine(f"sqlite:///{db_path}")
+    try:
+        await init_db(engine)
+        await init_db(engine)
+        sf = create_session_factory(engine)
+        async with sf() as session:
+            listing_id, _ = await upsert_listing_and_sku(
+                session,
+                platform="cellphones",
+                platform_item_id="cps-legacy",
+                url="https://cellphones.com.vn/legacy.html",
+                thumbnail_url="  https://cdn2.cellphones.com.vn/img/xm5.jpg  ",
+            )
+            listing_obj = await session.get(TrackedListing, listing_id)
+            assert listing_obj is not None
+            assert listing_obj.thumbnail_url == "https://cdn2.cellphones.com.vn/img/xm5.jpg"
+
+            _, _ = await upsert_listing_and_sku(
+                session,
+                platform="tiki",
+                platform_item_id="tiki-bad-thumb",
+                url="https://tiki.vn/item-p123.html",
+                thumbnail_url="javascript:alert(1)",
+            )
+            bad_listing_id, _ = await upsert_listing_and_sku(
+                session,
+                platform="tiki",
+                platform_item_id="tiki-bad-thumb",
+                url="https://tiki.vn/item-p123.html",
+            )
+            bad_obj = await session.get(TrackedListing, bad_listing_id)
+            assert bad_obj is not None
+            assert bad_obj.thumbnail_url == ""
+    finally:
+        await engine.dispose()

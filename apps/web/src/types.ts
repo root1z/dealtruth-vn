@@ -17,6 +17,7 @@ export interface WatchlistItem {
   shop_name: string;
   is_official_mall: boolean;
   url: string;
+  thumbnail_url?: string;
   affiliate_url?: string;
   poll_mode: string;
   last_updated_at: string | null;
@@ -122,6 +123,7 @@ export interface SkuDeepDive {
     shop_name: string;
     is_official_mall: boolean;
     url: string;
+    thumbnail_url?: string;
     affiliate_url?: string;
     poll_mode: string;
     pack_quantity: number;
@@ -232,6 +234,7 @@ export interface CompareTrackItemPayload {
   platform_item_id: string;
   title: string;
   url: string;
+  thumbnail_url?: string;
   affiliate_url?: string;
   shop_name: string;
   is_official_mall: boolean;

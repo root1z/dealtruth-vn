@@ -94,6 +94,7 @@ class WatchlistItemSummary(BaseModel):
     shop_name: str
     is_official_mall: bool
     url: str
+    thumbnail_url: str = ""
     affiliate_url: str = ""
     poll_mode: str
     last_updated_at: datetime | None = None
@@ -143,6 +144,7 @@ class SkuInfoDetail(BaseModel):
     shop_name: str
     is_official_mall: bool
     url: str
+    thumbnail_url: str = ""
     affiliate_url: str = ""
     poll_mode: str
     pack_quantity: float
@@ -233,6 +235,7 @@ class CompareTrackItemInput(BaseModel):
     platform_item_id: str = Field(min_length=1, max_length=128)
     title: str = Field(min_length=1, max_length=512)
     url: str = Field(min_length=8, max_length=1024)
+    thumbnail_url: str = Field(default="", max_length=1024)
     shop_name: str = Field(default="", max_length=255)
     is_official_mall: bool = False
     selling_price_vnd: int = Field(gt=0)

@@ -61,6 +61,7 @@ class TrackedListing(Base):
     is_official_mall: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     title: Mapped[str] = mapped_column(String(512), nullable=False, default="")
     url: Mapped[str] = mapped_column(String(1024), nullable=False)
+    thumbnail_url: Mapped[str] = mapped_column(String(1024), nullable=False, default="")
     poll_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="extension_only")
     last_polled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)

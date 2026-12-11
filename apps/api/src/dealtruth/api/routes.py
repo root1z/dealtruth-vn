@@ -471,6 +471,7 @@ def _watchlist_select_stmt():
             TrackedListing.shop_name,
             TrackedListing.is_official_mall,
             TrackedListing.url,
+            TrackedListing.thumbnail_url,
             TrackedListing.poll_mode,
             TrackedListing.canonical_product_id,
             CanonicalProduct.slug.label("canonical_slug"),
@@ -499,6 +500,7 @@ def _assemble_watchlist_summary(
             shop_name=r.shop_name or r.platform,
             is_official_mall=r.is_official_mall,
             url=r.url,
+            thumbnail_url=getattr(r, "thumbnail_url", "") or "",
             poll_mode=r.poll_mode,
             target_price_vnd=r.target_price_vnd,
             summary_vi="Chưa có dữ liệu quan sát.",
@@ -530,6 +532,7 @@ def _assemble_watchlist_summary(
         shop_name=r.shop_name or r.platform,
         is_official_mall=r.is_official_mall,
         url=r.url,
+        thumbnail_url=getattr(r, "thumbnail_url", "") or "",
         poll_mode=r.poll_mode,
         last_updated_at=eval_ts,
         target_price_vnd=r.target_price_vnd,
@@ -717,6 +720,7 @@ async def get_sku_analysis(
                 TrackedListing.shop_name,
                 TrackedListing.is_official_mall,
                 TrackedListing.url,
+                TrackedListing.thumbnail_url,
                 TrackedListing.poll_mode,
                 TrackedListing.canonical_product_id,
                 CanonicalProduct.slug.label("canonical_slug"),
@@ -740,6 +744,7 @@ async def get_sku_analysis(
         shop_name=row.shop_name or row.platform,
         is_official_mall=row.is_official_mall,
         url=row.url,
+        thumbnail_url=row.thumbnail_url or "",
         affiliate_url=_decorate_affiliate_url(row.url, row.platform, pub_id, best_camps, "deepdive"),
         poll_mode=row.poll_mode,
         pack_quantity=row.pack_quantity,
@@ -1221,6 +1226,7 @@ async def _persist_fetched_sku(
         platform=chosen.platform.value,
         platform_item_id=chosen.platform_item_id,
         url=chosen.url,
+        thumbnail_url=chosen.thumbnail_url,
         title=chosen.title,
         shop_id=chosen.shop_id,
         shop_name=chosen.shop_name,
@@ -1459,6 +1465,9 @@ async def poll_single_sku_now(
         else res.skus[0]
     )
     listing_obj.last_error_code = None
+    clean_thumb = (chosen.thumbnail_url or "").strip()
+    if clean_thumb.startswith(("http://", "https://")):
+        listing_obj.thumbnail_url = clean_thumb[:1024]
     if chosen.title and (not listing_obj.title or listing_obj.title == listing_obj.platform_item_id):
         listing_obj.title = chosen.title
     if chosen.shop_name and not listing_obj.shop_name:
@@ -1944,6 +1953,7 @@ async def track_compared_items(
             platform=parsed.platform.value,
             platform_item_id=parsed.platform_item_id,
             url=parsed.normalized_url,
+            thumbnail_url=item.thumbnail_url,
             title=item.title[:512],
             shop_name=item.shop_name[:255],
             is_official_mall=item.is_official_mall,

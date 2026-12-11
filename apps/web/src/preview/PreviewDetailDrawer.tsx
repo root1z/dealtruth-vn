@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Bell,
@@ -46,6 +46,13 @@ export function PreviewDetailDrawer({
   onCompareLive,
   onClose,
 }: Props) {
+  const [drawerImgFailed, setDrawerImgFailed] = useState(false);
+  const drawerThumb = (detail?.sku_info?.thumbnail_url || item?.thumbnail_url || "").trim();
+
+  useEffect(() => {
+    setDrawerImgFailed(false);
+  }, [item?.sku_id, drawerThumb]);
+
   useEffect(() => {
     if (!item) return;
     const onKey = (e: KeyboardEvent) => {
@@ -97,7 +104,8 @@ export function PreviewDetailDrawer({
       : null;
   const paymentTips = computePaymentTips(effPrice);
   const traps = simPatch ? simPatch.traps : (detail?.analysis?.traps ?? []);
-  const hasRealChart = activeSeries.length >= 4;
+  const hasRealChart = activeSeries.length >= 2;
+  const hasValidDrawerThumb = /^https?:\/\//i.test(drawerThumb) && !drawerImgFailed;
 
   const verdictBannerStyle =
     verdict.tone === "good"
@@ -134,9 +142,22 @@ export function PreviewDetailDrawer({
 
         {/* Section 1: Title, Instant Verdict, Big Price & Single Dominant CTA */}
         <div className="dtp-drawer-section">
-          <h1 id="dtp-drawer-title" className="dtp-drawer-h1">
-            {item.title}
-          </h1>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            {hasValidDrawerThumb && (
+              <span className="dtp-drawer-thumb">
+                <img
+                  src={drawerThumb}
+                  alt={item.title}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  onError={() => setDrawerImgFailed(true)}
+                />
+              </span>
+            )}
+            <h1 id="dtp-drawer-title" className="dtp-drawer-h1" style={{ margin: 0, flex: 1, minWidth: 0 }}>
+              {item.title}
+            </h1>
+          </div>
 
           <div
             style={{
@@ -254,13 +275,22 @@ export function PreviewDetailDrawer({
           ) : errorMsg && !detail ? (
             <div style={{ color: "var(--dtp-bad)", fontSize: 13 }}>{errorMsg}</div>
           ) : hasRealChart ? (
-            <StepPriceChart
-              series={activeSeries}
-              oldNormalVnd={oldNormal}
-              min90Vnd={min90}
-              tone={verdict.tone}
-              isDemoOverlay={Boolean(simPatch)}
-            />
+            <>
+              <StepPriceChart
+                series={activeSeries}
+                oldNormalVnd={oldNormal}
+                min90Vnd={min90}
+                tone={verdict.tone}
+                isDemoOverlay={Boolean(simPatch)}
+              />
+              {!simPatch && cleanDays < 7 && (
+                <div className="dtp-chart-progress-note dtp-num">
+                  <span>
+                    Đang tích lũy lịch sử ({cleanDays}/7 ngày tối thiểu) • Hiển thị {activeSeries.length} mốc giá thực đã ghi nhận
+                  </span>
+                </div>
+              )}
+            </>
           ) : (
             <div
               style={{
