@@ -1,0 +1,721 @@
+metadata:
+  study_id: dealtruth_affiliate_mmo_opportunity_2026
+  generated_date: "2026-12-07"
+  currency_fx_reference:
+    vnd_per_usd_vietcombank_tt_buy: 25850
+    vnd_per_usd_wise_mid_market: 26060
+    modeling_fx_vnd_per_usd: 25850
+    vietcombank_source_url: "https://www.vietcombank.com.vn/vi-VN/KHCN/Cong-cu-Tien-ich/Ty-gia (accessed 2026-12-07)"
+    wise_source_url: "https://wise.com/gb/currency-converter/usd-to-vnd-rate (accessed 2026-12-07)"
+  code_reuse_methodology: "estimated_code_reuse_pct reflects qualitative module-inventory structural reuse across engine/, adapters/, notifier/, worker/, apps/web/, and apps/extension/ (not measured LOC metrics)"
+  baseline_repo_paths:
+    - "file:///home/quangkhanh/Sale_ecomm/docs/affiliate_viability_study.md"
+    - "file:///home/quangkhanh/Sale_ecomm/docs/research_methodology.md"
+    - "file:///home/quangkhanh/Sale_ecomm/research/competitor_benchmark.yaml"
+    - "file:///home/quangkhanh/Sale_ecomm/apps/api/src/dealtruth/affiliate_economics.py"
+    - "file:///home/quangkhanh/Sale_ecomm/reports/research_findings.md"
+  security_compliance: "R3 compliant - zero .env files read or secret values stored"
+
+dealtruth_baseline:
+  snapshot_date: "2026-12-07"
+  actual_traction:
+    revenue_vnd: 0
+    affiliate_links_generated: 7
+    affiliate_clicks_recorded: 3
+    telegram_channel: "@affconsole"
+    telegram_subscribers: 2
+    public_exposure: "trycloudflare.com Quick Tunnel"
+    web_architecture: "React 18 / Vite 6 client-side SPA (no SSR, no public SKU URLs, admin-oriented UI)"
+    source: "file:///home/quangkhanh/Sale_ecomm/docs/affiliate_viability_study.md#L14-L18"
+  tracked_listings_db:
+    total: 37
+    tiki: 30
+    fptshop: 3
+    cellphones: 2
+    tgdd: 2
+    shopee: 0
+    tiktok_shop: 0
+    lazada: 0
+    untracked_gmv_share_pct: 97.3
+    source: "file:///home/quangkhanh/Sale_ecomm/docs/affiliate_viability_study.md#L14"
+  voucher_inventory:
+    active_total: 582
+    non_expired: 572
+    shopee: 477
+    tiki: 95
+    source: "file:///home/quangkhanh/Sale_ecomm/docs/affiliate_viability_study.md#L16"
+  accesstrade_approvals:
+    approved_cps:
+      - cellphones_cps
+      - tiktok_cps
+    approved_cpa:
+      - mbbank_cpa_android
+      - shopeepay_cpr
+      - beapp_ios
+      - beapp_android
+      - oneat_referral_firebase
+    unapproved_major_cps:
+      - shopee
+      - tiki
+      - lazada
+    source: "file:///home/quangkhanh/Sale_ecomm/docs/affiliate_viability_study.md#L15"
+  vn_market_constraints_modeled:
+    gmv_2025_billion_vnd: 429700
+    gmv_2025_growth_yoy_pct: 34.75
+    gmv_9m_2026_billion_vnd: 442000
+    shopee_gmv_share_pct_2025_metric: 56.0
+    tiktok_shop_gmv_share_pct_2025_metric: 41.3
+    lazada_tiki_combined_share_pct_2025_metric: 3.0
+    repo_modeled_shopee_tiktok_share_pct: 97.0
+    shopee_base_cap_range_vnd: "30000-50000"
+    shopee_modeled_cap_vnd: 35000
+    shopee_cap_loss_on_3m_order_pct: 53.3
+    shopee_effective_capped_rate_on_3m_pct: 1.17
+    attribution_model: "Last-Click, 7-day cookie (Shopee)"
+    pit_tax_rate_pct: 10.0
+    fixed_monthly_cost_vnd: 250000
+    sources:
+      - "file:///home/quangkhanh/Sale_ecomm/research/competitor_benchmark.yaml#L1-L16"
+      - "file:///home/quangkhanh/Sale_ecomm/apps/api/src/dealtruth/affiliate_economics.py#L24-L25"
+      - "https://vnmarketinsights.com/data/vietnam-ecommerce-platform-shares/ (accessed 2026-12-07)"
+      - "https://en.vneconomy.vn/2025-revenue-for-top-4-e-commerce-giants-estimated-at-165-bln.htm (accessed 2026-12-07)"
+  simulated_base_scenarios:
+    shopee_mass_coupon:
+      gross_comm_vnd: 9600
+      effective_cvr_pct: 2.03
+      net_epc_vnd: 175.2
+      clicks_daily_10m: 1950
+      clicks_daily_50m: 9560
+      net_profit_300_clicks_day_vnd: 1326973
+      source: "file:///home/quangkhanh/Sale_ecomm/apps/api/src/dealtruth/affiliate_economics.py#L42-L53"
+    tech_retail_xtra:
+      gross_comm_vnd: 66000
+      effective_cvr_pct: 1.79
+      net_epc_vnd: 1060.3
+      clicks_daily_10m: 323
+      clicks_daily_50m: 1580
+      net_profit_300_clicks_day_vnd: 9292610
+      source: "file:///home/quangkhanh/Sale_ecomm/apps/api/src/dealtruth/affiliate_economics.py#L79-L90"
+    tiktok_beauty_fmcg:
+      gross_comm_vnd: 37400
+      effective_cvr_pct: 1.82
+      net_epc_vnd: 614.0
+      clicks_daily_10m: 557
+      clicks_daily_50m: 2729
+      net_profit_300_clicks_day_vnd: 5275626
+      source: "file:///home/quangkhanh/Sale_ecomm/apps/api/src/dealtruth/affiliate_economics.py#L116-L127"
+    hybrid_finance_cpa:
+      gross_comm_vnd: 60000
+      effective_cvr_pct: 1.28
+      net_epc_vnd: 691.2
+      clicks_daily_10m: 495
+      clicks_daily_50m: 2424
+      net_profit_300_clicks_day_vnd: 5970800
+      source: "file:///home/quangkhanh/Sale_ecomm/apps/api/src/dealtruth/affiliate_economics.py#L153-L164"
+  reusable_assets:
+    - asset_id: price_audit_engine
+      path: "apps/api/src/dealtruth/engine/"
+      capabilities: "3-layer price separation, 30-90d Dual-Anchor estimator, 5-trap detector (T1-T5), Gift Signature Guard, Macro-F1=1.0000 on 60-case benchmark"
+    - asset_id: affiliate_and_tracking_adapter
+      path: "apps/api/src/dealtruth/adapters/affiliate.py"
+      capabilities: "AccessTrade campaign/voucher sync, Vietnamese coupon parser, domain-allowlisted redirect resolver, /go/{click_code} A/B tracker, order reconciliation"
+    - asset_id: visual_card_renderer
+      path: "apps/api/src/dealtruth/notifier/card_renderer.py"
+      capabilities: "Pillow 1200x675 voucher roundup & 1200x630 single-deal PNG posters with tap-to-copy coupon boxes"
+    - asset_id: telegram_bot_and_scheduler
+      path: "apps/api/src/dealtruth/notifier/telegram.py"
+      capabilities: "24/7 APScheduler digests, golden-hour alerts, long-polling bot (/start, /help, /ma, /tim, URL paste audit)"
+    - asset_id: chrome_extension_mv3
+      path: "apps/extension/"
+      capabilities: "MV3 Shadow-DOM HUD overlay, DOM/JSON-LD/__NEXT_DATA__ extractors, sequential pending tab ingestion"
+
+market_domains:
+  - domain_id: dom_01_vn_social_commerce
+    name: "VN Mass E-Commerce & Social Commerce (Shopee, TikTok Shop, YouTube Shopping)"
+    macro_metrics:
+      vn_top4_gmv_2025_vnd_trillion: 429.7
+      shopee_share_pct: 56.0
+      tiktok_shop_share_pct: 41.3
+      lazada_tiki_share_pct: 3.0
+    payout_benchmarks:
+      shopee_base_cps_pct: "0-3.68"
+      shopee_base_cap_vnd: "30000-50000 (15000 Shopee Live; 50000 AMS API standard)"
+      shopee_xtra_cps_pct: "up to 20-35 (uncapped)"
+      shopee_service_fee_pct: 0.98
+      tiktok_shop_cps_pct: "1 to >50 on buyer paid price"
+      tiktok_mcn_split_pct: "30-50 to MCN (50-70 retained by creator)"
+    gates_and_rules:
+      shopee_cookie: "7 days, Last-Click Wins; strict 1-person-1-account rule"
+      shopee_open_api_live_gate: "ISV/3rd-party Live Production access requires corporate business license, website/domain security & sandbox demo (1-2+ weeks review)"
+      tiktok_showcase_gate_followers: 1000
+      youtube_shopping_vn_gate_subscribers: 10000
+    sources:
+      - "https://vnmarketinsights.com/data/vietnam-ecommerce-platform-shares/ (accessed 2026-12-07)"
+      - "https://help.shopee.vn/portal/10/article/122941-C%C3%A1ch-ghi-nh%E1%BA%ADn-Hoa-h%E1%BB%93ng-ch%C6%B0%C6%A1ng-tr%C3%ACnh-Shopee-Affiliate (accessed 2026-12-07)"
+      - "https://help.shopee.vn/portal/10/article/164061-C%C3%A1c-c%C3%A2u-h%E1%BB%8Fi-th%C6%B0%E1%BB%9Dng-g%E1%BA%B7p-li%C3%AAn-quan-%C4%91%E1%BA%BFn-t%C3%ADnh-n%C4%83ng-Livestream (accessed 2026-12-07)"
+      - "https://socialboost.asia/vi-vn/blog/shopee-affiliate-la-gi-cach-dang-ky-gan-link-va-tinh-hoa-hong (accessed 2026-12-07)"
+      - "https://admatrix.vn/affiliate-marketing-shopee-tiep-thi-lien-ket/ (accessed 2026-12-07)"
+      - "https://banhang.shopee.vn/edu/article/8449 (accessed 2026-12-07)"
+      - "https://banhang.shopee.vn/edu/article/8450 (accessed 2026-12-07)"
+      - "https://open.shopee.com/faq?categoryId=2012 (accessed 2026-12-07)"
+      - "https://github.com/bcat95/shopee-aff (accessed 2026-12-07)"
+      - "https://seller-vn.tiktok.com/university/essay?knowledge_id=6837840205842177&lang=en (accessed 2026-12-07)"
+      - "https://gonetwork.vn/mcn-tiktok/ (accessed 2026-12-07)"
+      - "https://advertisingvietnam.com/article/cach-lien-ket-youtube-shopping-voi-shopee-giup-tang-doanh-thu-ban-hang-hieu-qua-p25446 (accessed 2026-12-07)"
+
+  - domain_id: dom_02_vn_finance_insurance_crypto
+    name: "VN/SEA Finance, Banking, InsurTech (Saladin Pro) & Crypto/FX"
+    payout_benchmarks:
+      vn_bank_ekyc_cpa_vnd: "30000-100000+"
+      vn_credit_card_cpa_vnd: "150000-500000+ (>1000000 premium/loan)"
+      saladin_pro_insurance_cps_pct: "12-65 (motorcycle TNDS 65%, car TNDS 52%, home 35%, accident 30%, travel 25%, health 18.5%, car hull 18%)"
+      binance_revshare_pct: "up to 50 lifetime"
+      exness_ib_revshare_pct: "up to 40+ spread/commission"
+    regulatory_and_clawback_rules:
+      accesstrade_min_payout_vnd: 200000
+      rentracks_min_payout_vnd: 110000
+      involve_asia_min_payout_myr: "40 local / 80 USD wire / 400 PayPal"
+      sbv_decision_2345_effective: "2024-07-01 (biometric chip-CCCD >10M/tx, >20M/day)"
+      sbv_circular_17_2024: "Mandatory chip-CCCD/VNeID eKYC + SIMO fraud monitoring"
+      clawback_risk: "100% rejection on inactive/ghost accounts or card cancellation <30-90d"
+      binance_follower_gate: 5000
+    sources:
+      - "https://accesstrade.vn/kiem-tien-voi-affiliate-tai-chinh/ (accessed 2026-12-07)"
+      - "https://accesstrade.vn/mo-the-ngan-hang-online/ (accessed 2026-12-07)"
+      - "https://pro.saladin.vn/cong-tac-vien/thu-nhap-ra-sao/ (accessed 2026-12-07)"
+      - "https://rentracks.com.vn/en/lich-su-thanh-toan/ (accessed 2026-12-07)"
+      - "https://helpcentre.involve.asia/portal/en/kb/articles/withdrawal-type-and-timeline (accessed 2026-12-07)"
+      - "https://timo.vn/en/blogs-en/overview-of-decision-2345-qd-nhnn-important-points-for-timo-users/ (accessed 2026-12-07)"
+      - "https://luatvietnam.vn/tai-chinh/thong-tu-17-2024-tt-nhnn-cua-ngan-hang-nha-nuoc-viet-nam-quy-dinh-viec-mo-va-su-dung-tai-khoan-thanh-toan-tai-to-chuc-cung-ung-dich-vu-thanh-toan-358811-d1.html (accessed 2026-12-07)"
+      - "https://vietnamnet.vn/suyt-mat-4-000-ty-dong-vi-lua-dao-he-thong-ngan-hang-da-kip-phanh-gap-2502573.html (accessed 2026-12-07)"
+      - "https://www.binance.com/vi/blog/c%E1%BB%99ng-%C4%91%E1%BB%93ng/4359987260124015575 (accessed 2026-12-07)"
+      - "https://www.exnessaffiliates.com/vi/why-choose-us/ (accessed 2026-12-07)"
+
+  - domain_id: dom_03_global_b2b_saas_ai_devtools
+    name: "Global B2B SaaS, AI Tools, Hosting, VPN & DevTools Recurring RevShare"
+    payout_benchmarks:
+      partnerstack_typical_revshare_pct: "20-30 recurring (Webflow 50% 12m, Copy.ai 45% 12m, n8n 30% 12m)"
+      impact_examples: "Semrush $200/sale + $10/trial; HubSpot 30% 12m; Jasper 25-30% 12m"
+      ai_tools: "ElevenLabs 22% 12m; Synthesia 25% 12m; HeyGen 20-35% 3-6m; Framer 50% 12m"
+      hosting_vpn_cloud: "Hostinger 40-60% CPA; Cloudways up to $125 or $30+7% lifetime; Kinsta $50-$500+10% lifetime; NordVPN up to 40%+30% renewal; Surfshark 40%; DigitalOcean 10% 12m; Vercel $100 Pro"
+      mor_platforms: "FirstPromoter 25-35% rec (120d); Lemon Squeezy 20-50% store-set (2% payout fee)"
+    cookie_and_fx_rails:
+      cookie_windows_days: "30-180 (Jasper 14-45d, HeyGen/Hostinger/Surfshark/Vercel 30d, Copy.ai/Kinsta/Synthesia 60d, Webflow/Framer/Cloudways 90d, Semrush/FirstPromoter 120d, HubSpot 180d)"
+      partnerstack_vn_rail: "Direct Vietnam local VND NAPAS bank deposit via Airwallex (avoids $20-$50 SWIFT wire fees, but only supports local VND accounts so USD->VND FX conversion spread still applies)"
+      wise_vs_payoneer_fx: "Wise 0.4%-0.6% transparent fee ($0/yr) vs Payoneer 1.5%-2%+ FX spread ($29.95/yr if <=$6k/yr)"
+      churn_and_vetting_benchmarks: "Budget AI SaaS (<$50/mo) suffers 7%-10%+ monthly churn ('AI tourist' effect) vs 3%-5%/mo SMB B2B SaaS; PartnerStack applies two-tier Network + brand vetting"
+    sources:
+      - "https://support.partnerstack.com/hc/en-us/articles/360009377934-Configuring-payout-providers (accessed 2026-12-07)"
+      - "https://support.partnerstack.com/hc/en-us/articles/20574018677395-Joining-the-PartnerStack-Network (accessed 2026-12-07)"
+      - "https://partnerstack.com/articles/red-flags-recruiting-partners-for-your-program (accessed 2026-12-07)"
+      - "https://dkspeaks.com/how-to-get-accepted-into-affiliate-networks/ (accessed 2026-12-07)"
+      - "https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/viet-nam (accessed 2026-12-07)"
+      - "https://chartmogul.com/reports/saas-retention-the-ai-churn-wave/ (accessed 2026-12-07)"
+      - "https://www.artisangrowthstrategies.com/blog/ai-saas-churn-retention-benchmarks-2026 (accessed 2026-12-07)"
+      - "https://chartmogul.com/blog/good-customer-churn-rate/ (accessed 2026-12-07)"
+      - "https://growpanel.io/academy/churn-rate/ (accessed 2026-12-07)"
+      - "https://www.vietcombank.com.vn/vi-VN/KHCN/Cong-cu-Tien-ich/Ty-gia (accessed 2026-12-07)"
+      - "https://www.marketingupgrade.pro/marketplace/webflow (accessed 2026-12-07)"
+      - "https://www.afflemi.com/affiliate-programs/p/n8n (accessed 2026-12-07)"
+      - "https://www.semrush.com/blog/how-do-affiliate-programs-work/ (accessed 2026-12-07)"
+      - "https://reverbico.com/blog/hubspot-affiliate-program/ (accessed 2026-12-07)"
+      - "https://reverbico.com/blog/elevenlabs-affiliate-program/ (accessed 2026-12-07)"
+      - "https://www.heygen.com/geniverse/affiliate-program (accessed 2026-12-07)"
+      - "https://www.framer.com/legal/affiliates (accessed 2026-12-07)"
+      - "https://programs.affilytics.io/programs/kinsta/ (accessed 2026-12-07)"
+      - "https://www.zootechnologies.com/posts/top-affiliate-programs-developers-2026.html (accessed 2026-12-07)"
+      - "https://localbridge.com/guides/payoneer-vs-wise (accessed 2026-12-07)"
+
+  - domain_id: dom_04_travel_ota_esim_apis
+    name: "Travel, OTA & Travel eSIM APIs (Travelpayouts)"
+    payout_benchmarks:
+      agoda_cps_pct: 6.0
+      booking_direct_share_pct: "25-40 of Booking ~15% cut (~3.75%-6% effective); ~5% via Travelpayouts"
+      trip_com_cps_pct: "Hotels ~5.5%, Bundles/Car ~4.5%, Tours 1.36%-4.5%, Trains ~1.8%, Intl Flights 1%"
+      klook_cps_pct: "2-5"
+      airalo_esim_cps_pct: "10-12"
+      traveloka_cps_pct: "0.36-3.6"
+      vexere_vn_cps_pct: "up to ~7 via Adpia"
+    api_and_attribution:
+      partner_links_api_rate_limit: "100 req/min per marker (api.travelpayouts.com/links/v1/create)"
+      white_label_support: "White Label Web + App"
+      cookies: "Session (Booking), 24h (Agoda), 14d (Traveloka), 30d (Klook, Airalo)"
+      min_payout_usd: "50 PayPal / 10 WebMoney / 400 Bank wire"
+      settlement_rule: "Paid post-stay / post-service realization; $0 on cancellations; Booking/Agoda enforce project pre-moderation"
+    sources:
+      - "https://support.travelpayouts.com/hc/en-us/articles/25289759198226-API-for-Travelpayouts-partner-links (accessed 2026-12-07)"
+      - "https://support.travelpayouts.com/hc/en-us/articles/203955753-What-is-White-Label-Web-by-Travelpayouts (accessed 2026-12-07)"
+      - "https://support.travelpayouts.com/hc/en-us/articles/12865117818002-Why-may-a-Project-not-be-accepted-to-some-programs (accessed 2026-12-07)"
+      - "https://support.travelpayouts.com/hc/en-us/articles/203955673-Traffic-types (accessed 2026-12-07)"
+      - "https://www.travelpayouts.com/en/offers/agoda-affiliate-program/ (accessed 2026-12-07)"
+      - "https://affiliates.support.booking.com/kb/s/article/Commission-and-Payments (accessed 2026-12-07)"
+      - "https://www.travelpayouts.com/en/offers/klook-affiliate-program/ (accessed 2026-12-07)"
+      - "https://www.travelpayouts.com/en/offers/trip-com-affiliate-program/ (accessed 2026-12-07)"
+      - "https://www.travelpayouts.com/en/offers/airalo-partner-program/ (accessed 2026-12-07)"
+      - "https://adpia.vn/kiem-tien-mua-du-lich-cung-vexere-traveloka-hoa-hong-cao.html (accessed 2026-12-07)"
+
+  - domain_id: dom_05_digital_edtech_ppl_vn_retail
+    name: "Digital Marketplaces, EdTech, B2B PPL & VN High-Ticket Retail"
+    payout_benchmarks:
+      appsumo: "Up to 100% capped at $50 new buyers; 0-15% returning; 7d cookie"
+      envato_elements: "Annual lump-sum $120 Core / $250 Plus / $500 Ultimate (90d first-click)"
+      whop: "30% default recurring (30d cookie)"
+      gumroad: "1-75% creator-set (10% Discover; 30d/7d)"
+      edtech: "Unica VN 40-60% video (30d); Kyna 15-50%; Coursera 15-45% first month (30d); Udemy 10-15% (7d)"
+      b2b_ppl_global: "$50 trial activation, $200 SQL, $500 enterprise demo"
+      vn_high_ticket_retail: "CellphoneS 1-6% uncapped (already approved); FPT Shop; Access D2C 30-45% health/beauty"
+    sources:
+      - "https://programs.affilytics.io/programs/appsumo/ (accessed 2026-12-07)"
+      - "https://affilmap.com/p/envato-elements/ (accessed 2026-12-07)"
+      - "https://whop.com/blog/consumer-affiliates/ (accessed 2026-12-07)"
+      - "https://gumroad.com/help/article/333-affiliates-on-gumroad (accessed 2026-12-07)"
+      - "https://affiliate.unica.vn/ (accessed 2026-12-07)"
+      - "https://www.coursera.org/about/affiliates (accessed 2026-12-07)"
+      - "https://partnercommerce.com/offers/ (accessed 2026-12-07)"
+      - "https://event.accesstrade.vn/tetmoneyfest2025 (accessed 2026-12-07)"
+
+  - domain_id: dom_06_mmo_tool_archetypes_and_policies
+    name: "Automated MMO Tool Benchmarks & SEO/Platform Enforcement"
+    tool_benchmarks:
+      kalodata: "3M+ brands/creators; $45.90-$119.90/mo"
+      echotik: "Free / $9.90 Basic / $19.10 Pro / $29.10 Enterprise"
+      metric_vn: "399k-2.99M VND eReport; 600k-1.2M VND/yr partner bundle"
+      lasso_link_mgmt: "$0 Free; $48-$137 yr 1 ($190-$549/yr renewal)"
+      geniuslink: "~$5-$6/mo base (2,000 clicks) + ~$2/1,000 clicks"
+      modash: "$199-$499/mo (annual); $14,700+/yr Enterprise"
+      keepa: "Free consumer overlay -> Keepa Pro EUR 29/mo + API EUR 49-11,099+/mo"
+      shopback: "US$129.4M rev FY2025 (US$23.1M core operating loss), S$1B+ cumulative cashback, ~500k tx/day"
+      going_com: "2M+ members; $49/yr Premium, $199/yr Elite"
+      calculator_net: "40M-77M+ monthly visits"
+      nerdwallet: "$830M+ FY2025 revenue via interactive calculators/high-intent finance despite AIO headwinds"
+    sources:
+      - "https://www.kalodata.com/vi (accessed 2026-12-07)"
+      - "https://echotik.live/blog/best-tiktok-product-research-tools-2026/ (accessed 2026-12-07)"
+      - "https://hotro.metric.vn/ereport/thanh-toan-goi-dich-vu/bang-gia-dich-vu (accessed 2026-12-07)"
+      - "https://getlasso.co/pricing/ (accessed 2026-12-07)"
+      - "https://geniuslink.com/pricing (accessed 2026-12-07)"
+      - "https://www.modash.io/blog/creator-affiliate-management-tools (accessed 2026-12-07)"
+      - "https://keepa.com/api-docs/plans-tokens.html (accessed 2026-12-07)"
+      - "https://fintechnews.sg/129676/payments/shopback-profit-2025/ (accessed 2026-12-07)"
+      - "https://www.going.com/about (accessed 2026-12-07)"
+      - "https://www.similarweb.com/website/calculator.net/ (accessed 2026-12-07)"
+      - "https://investors.nerdwallet.com/news-releases/news-release-details/nerdwallet-reports-fourth-quarter-and-full-year-2025-results (accessed 2026-12-07)"
+
+platform_constraints:
+  - constraint_id: google_scaled_content_and_sra
+    impact: "De-indexes bulk AI/scraped coupon pages & 3rd-party affiliate subdomains (Forbes Advisor, CNN Underscored); HouseFresh lost 91%-95% search traffic"
+    sources:
+      - "https://developers.google.com/search/blog/2024/03/core-update-spam-policies (accessed 2026-12-07)"
+      - "https://developers.google.com/search/blog/2024/11/site-reputation-abuse (accessed 2026-12-07)"
+      - "https://www.sistrix.com/blog/google-tightens-site-reputation-abuse-policy-and-removes-forbes-advisor-from-the-index/ (accessed 2026-12-07)"
+      - "https://www.searchenginejournal.com/google-updates-site-reputation-abuse-policy-removes-penalties-in-eea/587423/ (accessed 2026-12-07)"
+      - "https://housefresh.com/finding-helpful-content-in-an-enshittified-google/ (accessed 2026-12-07)"
+  - constraint_id: google_ai_overviews_ctr_drop
+    impact: "Position-1 CTR dropped 34.5% (Ahrefs 2025) to 58% (Ahrefs 2026) and up to 61% organic / 68% paid (Seer Interactive); Pew Research (2025-07-22) found 8% traditional click vs 15% without AIO"
+    sources:
+      - "https://ahrefs.com/blog/ai-overviews-reduce-clicks/ (accessed 2026-12-07)"
+      - "https://organikpi.com/blog/seo-strategy/ai-overviews-ctr-impact/ (accessed 2026-12-07)"
+      - "https://www.seerinteractive.com/news/seer-interactive-research-featured-in-inc.-analysis-of-ctr-and-ai-overviews (accessed 2026-12-07)"
+      - "https://searchengineland.com/google-position-1-ctr-fell-2026-study-503159 (accessed 2026-12-07)"
+      - "https://www.pewresearch.org/short-reads/2025/07/22/google-users-are-less-likely-to-click-on-links-when-an-ai-summary-appears-in-the-results/ (accessed 2026-12-07)"
+  - constraint_id: chrome_cws_affiliate_ads_policy
+    impact: "Enforced 2025-06-10: bans silent affiliate link/cookie injection without disclosure, explicit user action, and immediate tangible user benefit; PayPal Honey lost 3M-7M users + litigation"
+    sources:
+      - "https://developer.chrome.com/blog/cws-policy-update-affiliate-ads-2025 (accessed 2026-12-07)"
+      - "https://www.cohenmilstein.com/case-study/in-re-paypal-honey-browser-extension-litigation/ (accessed 2026-12-07)"
+      - "https://en.wikipedia.org/wiki/PayPal_Honey (accessed 2026-12-07)"
+  - constraint_id: telegram_rate_limits_and_antispam
+    impact: "Free bots capped at ~30 msg/sec global, 1 msg/sec per chat, 20 msg/min in groups (429 errors); unsolicited DMs trigger PeerFlood / @SpamBot bans"
+    sources:
+      - "https://core.telegram.org/bots/faq (accessed 2026-12-07)"
+      - "https://telegram.org/faq_spam (accessed 2026-12-07)"
+  - constraint_id: marketplace_scraping_and_gray_hat
+    impact: "Shopee 1-account rule & link-spam bans; TikTok CHR (0-1,000) cross-account termination; Amazon vs Perplexity lawsuit & FTC BOTS Act enforcement against checkout/scalping bots"
+    sources:
+      - "https://help.shopee.vn/portal/10/article/199468 (accessed 2026-12-07)"
+      - "https://seller-vn.tiktok.com/university/essay?knowledge_id=10009357&lang=en (accessed 2026-12-07)"
+      - "https://www.theguardian.com/technology/2025/nov/05/amazon-perplexity-ai-lawsuit (accessed 2026-12-07)"
+      - "https://www.ftc.gov/business-guidance/blog/2025/04/bots-act-compliance-time-refresher (accessed 2026-12-07)"
+
+opportunities:
+  - id: OPP_01
+    rank: 1
+    tier: "Tier 1 - Primary Long-Term Engine"
+    verdict: "RECOMMENDED_LONG_TERM"
+    title_vi: "Trình Theo Dõi Giá/Gói B2B SaaS, AI & DevTools Toàn Cầu + Máy Tính Chi Phí Tương Tác (USD Recurring RevShare)"
+    title_en: "Global B2B SaaS, AI & DevTools Stack Tracker + Interactive Cost Calculators"
+    monetization_model:
+      model_type: "Recurring RevShare (12m/lifetime) + High-Ticket B2B CPA/PPL"
+      verified_payouts:
+        - "Webflow 50% recurring 12m (90d first-touch cookie)"
+        - "Copy.ai 45% recurring 12m (60d cookie); n8n Cloud 30% recurring 12m"
+        - "HubSpot 30% recurring 12m (180d cookie); Semrush $200/sale + $10/trial (120d)"
+        - "ElevenLabs 22% 12m; Synthesia 25% 12m (60d); Framer 50% 12m (90d)"
+        - "Kinsta $50-$500 CPA + 10% lifetime (60d); Vercel $100 flat Pro (30d); FirstPromoter 25-35% rec (120d); Whop 30% rec (30d)"
+      cookie_and_settlement: "30-180 day cookies; 60-90 day AI refund holds; PartnerStack clears monthly 8th-13th; Impact $10 min"
+      tax_and_fx_adjustments: "PartnerStack Airwallex VN direct local VND NAPAS bank rail avoids $20-$50 SWIFT wire fees (local VND accounts only, so USD->VND FX spread still applies); Wise 0.4%-0.6% FX vs Payoneer 1.5%-2%+ spread; 10% tax reserve modeled at 25,850 VND/USD (Vietcombank)"
+      sources:
+        - "https://support.partnerstack.com/hc/en-us/articles/360009377934-Configuring-payout-providers (accessed 2026-12-07)"
+        - "https://www.airwallex.com/docs/payouts/payout-network/bank-accounts/viet-nam (accessed 2026-12-07)"
+        - "https://www.vietcombank.com.vn/vi-VN/KHCN/Cong-cu-Tien-ich/Ty-gia (accessed 2026-12-07)"
+        - "https://www.marketingupgrade.pro/marketplace/webflow (accessed 2026-12-07)"
+        - "https://www.afflemi.com/affiliate-programs/p/n8n (accessed 2026-12-07)"
+        - "https://www.semrush.com/blog/how-do-affiliate-programs-work/ (accessed 2026-12-07)"
+        - "https://reverbico.com/blog/elevenlabs-affiliate-program/ (accessed 2026-12-07)"
+        - "https://localbridge.com/guides/payoneer-vs-wise (accessed 2026-12-07)"
+    automation_leverage:
+      core_mechanism: "Automated daily diffing of SaaS pricing tiers, AI token/minute costs, and seat thresholds combined with interactive multi-variable ROI/stack calculators"
+      moat_vs_manual: "LLMs/AIO give static text summaries and outdated pricing; interactive calculators compute live break-even and TCO across user inputs (Calculator.net / NerdWallet pattern)"
+      reusable_dealtruth_modules:
+        - "APScheduler cron polling + PostgreSQL PriceInterval time-series engine"
+        - "/go/{click_code} redirect tracker + A/B experiment_group attribution"
+        - "Pillow PNG visual comparison cards for social/community sharing"
+      estimated_code_reuse_pct: 55
+      new_components_needed:
+        - "SSR/SSG web pages (Next.js or FastAPI server-rendered templates) with interactive JS calculators"
+        - "SaaS pricing-page JSON/schema parsers & PartnerStack/Impact link adapters"
+    traffic_and_constraints:
+      primary_channels:
+        - "Programmatic SSR interactive cost calculators (AIO-resilient search intent)"
+        - "Non-SEO cold-start distribution to bridge 3-9m domain sandbox: GitHub / n8n workflow templates, YouTube/Reddit/IndieHackers technical tutorials"
+      pre_approval_readiness_and_fallbacks: "Ship 5-10 original English guides/calculators, legal pages (About/Contact/Privacy/Disclosure), complete PartnerStack profile + GitHub/YouTube/LinkedIn proof before applying; maintain open-enrollment fallback programs (Lemon Squeezy, FirstPromoter, direct vendor programs)"
+      seo_aio_mitigation: "Interactive execution utilities bridge the AIO Action Gap (Calculator.net 40M-77M/mo, NerdWallet $830M FY2025)"
+      platform_anti_automation_compliance: "No scraping of protected Shopee/TikTok PDPs; only public vendor pricing pages + official partner feeds; zero brand-bidding PPC"
+    failure_modes_and_counter_evidence:
+      risks:
+        - "Strict two-tier manual vetting on PartnerStack/Impact rejects thin/new sites (estimated ~60%-80% rejection rate for sites lacking 5-10 original guides or community proof)"
+        - "Program terms changes or new-affiliate pauses (e.g., Notion PartnerStack pause)"
+        - "60-90 day refund/chargeback hold (Months 1-2 cash = 0 VND), Airwallex USD->VND spread, and budget AI SaaS (<$50/mo) 7%-10%+ monthly churn ('AI tourist' effect)"
+      counter_evidence_urls:
+        - "https://partnerstack.com/articles/red-flags-recruiting-partners-for-your-program (accessed 2026-12-07)"
+        - "https://support.partnerstack.com/hc/en-us/articles/20574018677395-Joining-the-PartnerStack-Network (accessed 2026-12-07)"
+        - "https://dkspeaks.com/how-to-get-accepted-into-affiliate-networks/ (accessed 2026-12-07)"
+        - "https://chartmogul.com/reports/saas-retention-the-ai-churn-wave/ (accessed 2026-12-07)"
+        - "https://www.artisangrowthstrategies.com/blog/ai-saas-churn-retention-benchmarks-2026 (accessed 2026-12-07)"
+        - "https://reverbico.com/blog/notion-affiliate-program/ (accessed 2026-12-07)"
+        - "https://affiliateprogramsguru.com/programs/notion-affiliate-program/ (accessed 2026-12-07)"
+        - "https://developers.google.com/search/blog/2024/03/core-update-spam-policies (accessed 2026-12-07)"
+    baseline_comparison:
+      modeled_unit_metric: "$14.70/mo MRR per active user ($49/mo x 30% = 341,996 VND/mo net after 10% tax reserve at 25,850 VND/USD); 12m-LTV EPC = 38,387.2 VND/click at 1.5% click-to-paid CVR ($110 USD pre-tax gross 12m LTV after churn = $99 USD / ~2.56M VND net after 10% PIT reserve)"
+      vs_shopee_mass_coupon_epc_175_2: "219.1x higher 12m-LTV EPC (or ~29.3x M1 immediate cash EPC 5,130.0 VND/click)"
+      target_10m_vnd_mo_requirement: "30 active paying users (or ~9 clicks/day steady-state 12m LTV; ~67 clicks/day M1 Base) vs 1,950 clicks/day on shopee_mass_coupon"
+      target_50m_vnd_mo_requirement: "148 active paying users (with 500k VND infra) or ~44 clicks/day steady-state 12m LTV vs 9,560 clicks/day on shopee_mass_coupon"
+      dependency_on_unapproved_campaigns: "None (0% dependence on Shopee/Tiki/Lazada AccessTrade)"
+      time_to_first_revenue_weeks: "6-12 (including vetting + 60-90d payout holds)"
+      go_no_go_validation_test: "Pass Pre-Approval Readiness Checklist first; ship 3 SSR SaaS/AI cost calculators + 5 n8n workflow guides; pass >=1 PartnerStack/Impact brand approval (or Lemon Squeezy/FirstPromoter fallback). 30-day initial funnel-intent gate: >=1.5% CTR-to-trial on 500 visits (target >=6%-10% CTR-to-trial for 15%-25% trial-to-paid) PLUS M3 (90-day) paid-CVR gate >=1.0%-1.5% click-to-paid before scaling 20+ pSEO pages"
+      bear_stress_scenario:
+        assumptions: "-50% CVR (0.75% click-to-paid), 10%/mo AI churn (~7.18 cumulative paid months over 12m), 15% M1 refund, 2% FX spread, 60-90d hold"
+        m1_cash_epc_vnd: 2136.6
+        m1_clicks_daily_10m: 160
+        months_1_to_2_cashflow_vnd: 0
+        ltv_12m_epc_vnd: 15331.7
+        ltv_clicks_daily_10m: 23
+        operational_impact: "M1 traffic needed jumps 17.8x vs ~9/day LTV headline; requires 60-90d working-capital buffer and sticky B2B selection"
+
+  - id: OPP_02
+    rank: 2
+    tier: "Tier 1 - Primary VN B2B Pivot"
+    verdict: "RECOMMENDED_VN_PIVOT"
+    title_vi: "SaaS 'Pick-and-Shovel' Giám Sát Giá, Khuyến Mãi & 5 Bẫy Cho KOC, Chủ Shop & Brand Ops VN"
+    title_en: "B2B Price, Promo & 5-Trap Monitor SaaS for VN KOCs, Sellers & Brand Ops"
+    monetization_model:
+      model_type: "B2B SaaS Recurring Subscription (VND Monthly/Annual) + Optional API/Agency Tier"
+      verified_payouts:
+        - "Target pricing anchored to VN WTP & benchmarks: 199,000 VND/mo Basic (50-100 competitor SKUs), 499,000-990,000 VND/mo Pro/Agency"
+        - "Market anchors: DealTruth Phase 2 WTP test 99,000-199,000 VND/mo; EchoTik $9.90-$29.10/mo; Metric.vn 399,000-2,990,000 VND eReport / 600k-1.2M VND/yr bundle; Kalodata $45.90-$119.90/mo; Keepa Pro EUR 29/mo"
+      cookie_and_settlement: "Direct recurring SaaS billing (0-day Last-Click dependency, upfront monthly/annual cash collection)"
+      tax_and_fx_adjustments: "Domestic VND billing (10% tax/payment gateway reserve modeled: 199,000 VND -> 179,100 VND net/seat/mo)"
+      sources:
+        - "file:///home/quangkhanh/Sale_ecomm/docs/affiliate_viability_study.md#L117"
+        - "file:///home/quangkhanh/Sale_ecomm/docs/affiliate_viability_study.md#L138"
+        - "https://echotik.live/blog/best-tiktok-product-research-tools-2026/ (accessed 2026-12-07)"
+        - "https://hotro.metric.vn/ereport/thanh-toan-goi-dich-vu/bang-gia-dich-vu (accessed 2026-12-07)"
+        - "https://www.kalodata.com/vi (accessed 2026-12-07)"
+        - "https://keepa.com/api-docs/plans-tokens.html (accessed 2026-12-07)"
+    automation_leverage:
+      core_mechanism: "3-layer net-effective price decomposition, 5-trap detection (T1-T5), Gift Signature Guard, and pre-23:30 alerts. Resolves 0 Shopee/TikTok DB rows honestly: Phase 1-2 MVP polls public VN retail chains (CellphoneS, FPT Shop, TGDD, Tiki) + official affiliate feeds 24/7, while MV3 Extension captures Shopee/TikTok snapshots ONLY on active customer page visits (semi-automated on-browse, NOT 24/7 headless polling) until Shopee Open API Live access is approved"
+      moat_vs_manual: "Manual checking of 50+ competitor SKUs across retail chains/marketplaces before double-day campaigns is impossible in real time; DealTruth engine already hits Macro-F1=1.0000"
+      reusable_dealtruth_modules:
+        - "engine/ (3-layer price, Dual-Anchor, 5-trap detector)"
+        - "db/ (PriceInterval compression) + worker/scheduler.py"
+        - "notifier/telegram.py + card_renderer.py (instant B2B alert cards)"
+        - "apps/web/ dashboard + apps/extension/ on-browse opt-in capture"
+      estimated_code_reuse_pct: 88
+      new_components_needed:
+        - "Multi-tenant workspaces, auth/role billing, SKU quota enforcement"
+        - "Shopee Open Platform Live application (corporate business license/ISV, domain/IP & sandbox demo) while starting MVP on public retail chains"
+    traffic_and_constraints:
+      primary_channels:
+        - "Direct outreach to KOCs, MCNs (DC Media/Melive/Dinos ecosystems), retail-chain & marketplace sellers"
+        - "Free interactive public calculators & weekly 'Bóc phốt giá ảo Ngày Đôi' reports on TikTok/Facebook/YouTube"
+      seo_aio_mitigation: "Does not depend on Google coupon SEO; customer acquisition is B2B product-led + free utility funnel"
+      platform_anti_automation_compliance: "No headless Shopee/TikTok scraping (WAF-blocked); Phase 1-2 runs 24/7 on public retail chains + official feeds, plus on-browse user MV3 extension capture, queueing Shopee Affiliate Open GraphQL Live approval"
+    failure_modes_and_counter_evidence:
+      risks:
+        - "Shopee Open Platform Live Production API requires corporate business license/ISV verification + 1-2+ week review; TikTok Shop lacks an open competitor-price API (0 Shopee/TikTok DB rows in current baseline)"
+        - "VN SME/KOC willingness-to-pay compression (99k/mo) and 3%-5%/mo (up to 8%/mo) churn plus high-touch Vietnamese onboarding/sales overhead beyond server infra"
+        - "Strong incumbents (Metric.vn, Kalodata, EchoTik) own GMV/sales-volume estimation"
+      counter_evidence_urls:
+        - "file:///home/quangkhanh/Sale_ecomm/apps/api/src/dealtruth/api/routes.py#L1575-L1585"
+        - "https://banhang.shopee.vn/edu/article/8449 (accessed 2026-12-07)"
+        - "https://banhang.shopee.vn/edu/article/8450 (accessed 2026-12-07)"
+        - "https://open.shopee.com/faq?categoryId=2012 (accessed 2026-12-07)"
+        - "https://chartmogul.com/blog/good-customer-churn-rate/ (accessed 2026-12-07)"
+        - "https://growpanel.io/academy/churn-rate/ (accessed 2026-12-07)"
+        - "https://help.shopee.vn/portal/10/article/199468 (accessed 2026-12-07)"
+        - "https://echotik.live/blog/best-tiktok-product-research-tools-2026/ (accessed 2026-12-07)"
+    baseline_comparison:
+      modeled_unit_metric: "179,100 VND net ARPU/seat/mo (199k tier after 10% reserve); 0% Last-Click leakage, 0 Shopee 35k cap"
+      vs_shopee_mass_coupon_epc_175_2: "Shifts from click-volume game (175.2 VND/click) to SaaS recurring seat retention (179,100 VND/seat/mo)"
+      target_10m_vnd_mo_requirement: "58 paying seats (with 250k fixed cost) vs 1,950 daily clicks on shopee_mass_coupon"
+      target_50m_vnd_mo_requirement: "285 paying seats at 199k (with 1.0M infra) OR 130 blended seats (70% Basic 199k + 30% Agency 990k = 392,670 VND net/seat, incl. 1.0M VND infra; 128 excl. infra) vs 9,560 daily clicks"
+      dependency_on_unapproved_campaigns: "Eliminated (revenue comes from SaaS subscriptions, not AccessTrade Shopee/Lazada approvals)"
+      time_to_first_revenue_weeks: "4-8 (pilot 10-20 KOC/seller accounts starting on public retail chains + on-browse extension)"
+      go_no_go_validation_test: "Run Phase 2 WTP survey (n>=20 KOC/sellers) + pre-sell >=5 pilot seats at 99k-199k VND/mo before building multi-tenant billing"
+      bear_stress_scenario:
+        assumptions: "WTP compressed to 99,000 VND/mo (89,100 VND net/seat after 10% reserve) + VN SME 3%-5%/mo to 8%/mo monthly churn + direct sales/onboarding support burden"
+        stressed_10m_seats: 116
+        churn_replacement_note: "~14.3 new paid seats/mo required just to hold 285 seats flat at 5% churn, or ~9.3 (~9.2-9.3) new paid seats/mo to hold 116 seats flat at 8% churn"
+        operational_impact: "Server infra (250k-1.0M VND) omits founder/CSKH sales & onboarding labor"
+
+  - id: OPP_03
+    rank: 3
+    tier: "Tier 2 - Official-API Pivot"
+    verdict: "RECOMMENDED_NEAR_TERM"
+    title_vi: "Bot Telegram & White Label Săn Vé/Khách Sạn/eSIM Du Lịch Qua API Chính Thức (Travelpayouts + VIP)"
+    title_en: "Official-API Travel & eSIM Price-Drop Alert Bot & White Label"
+    monetization_model:
+      model_type: "Hybrid OTA/eSIM Affiliate CPS (Travelpayouts API) + Freemium VIP Alert Subscription"
+      verified_payouts:
+        - "Agoda 6% (24h cookie); Booking.com ~5% via Travelpayouts (25-40% of ~15% cut direct, session cookie)"
+        - "Trip.com 1%-5.5%; Klook 2%-5% (30d cookie); Airalo travel eSIM 10%-12% (30d cookie); Traveloka 0.36%-3.6% (14d)"
+        - "Freemium VIP alert tier modeled at 59,000 VND/mo (benchmarked vs Going.com $49-$199/yr)"
+      cookie_and_settlement: "Session to 30d cookies; paid post-stay/post-use (1-2+ month delay); $50 PayPal / $10 WebMoney / $400 wire; monthly 11th-20th"
+      tax_and_fx_adjustments: "USD payouts via PayPal/wire + 10% tax reserve modeled at 25,850 VND/USD"
+      sources:
+        - "https://support.travelpayouts.com/hc/en-us/articles/25289759198226-API-for-Travelpayouts-partner-links (accessed 2026-12-07)"
+        - "https://www.travelpayouts.com/en/offers/agoda-affiliate-program/ (accessed 2026-12-07)"
+        - "https://www.travelpayouts.com/en/offers/klook-affiliate-program/ (accessed 2026-12-07)"
+        - "https://www.travelpayouts.com/en/offers/airalo-partner-program/ (accessed 2026-12-07)"
+        - "https://www.going.com/about (accessed 2026-12-07)"
+        - "https://snagfly.com/blog/snagfly-vs-going (accessed 2026-12-07)"
+    automation_leverage:
+      core_mechanism: "Monitors route/hotel/eSIM deals, converts links automatically at 100 req/min via Travelpayouts Partner Links API, renders Pillow PNG deal cards, and pushes curated alerts on Telegram"
+      moat_vs_manual: "Zero scraping fragility for link wrapping; instant multi-currency/eSIM bundle math; Pillow visual cards drive higher CTR than plain text"
+      reusable_dealtruth_modules:
+        - "notifier/telegram.py (long-polling bot + digest scheduler)"
+        - "notifier/card_renderer.py (Pillow 1200x630/1200x675 PNG cards)"
+        - "/go/{click_code} A/B tracking + APScheduler worker"
+      estimated_code_reuse_pct: 78
+      new_components_needed:
+        - "Travelpayouts Partner Links API adapter (replacing AccessTrade for travel)"
+        - "Travelpayouts White Label Web custom domain + VIP paywall (optional Phase 2)"
+    traffic_and_constraints:
+      primary_channels:
+        - "VN/SEA outbound travel Telegram/Facebook/Threads communities + expat/digital-nomad groups (4-8+ week cold-start audience ramp from 2 Telegram subscribers)"
+        - "Live persistent travel domain + SSR destination eSIM & hotel cost calculators (replacing trycloudflare.com prior to Booking/Agoda pre-moderation)"
+      seo_aio_mitigation: "Pushes high-urgency alerts directly via Telegram/White Label instead of competing with Google Hotels/AIO on generic travel queries"
+      platform_anti_automation_compliance: "100% official Travelpayouts Partner Links API (100 req/min); scheduled curated digests (<=3-4 pushes/day) strictly under Telegram 30 msg/sec cap; zero cold DMs"
+    failure_modes_and_counter_evidence:
+      risks:
+        - "Travelpayouts pre-moderation for Booking.com/Agoda rejects under-construction/empty sites (trycloudflare.com + 2 subs fails review until live domain/channel is built)"
+        - "Booking.com session-only & Agoda 24h cookies cause severe drop-off if users research on mobile and book days later on desktop"
+        - "1-2+ month (60-90d) post-stay payout delay and $0 on cancelled trips strain early cashflow"
+        - "Low conversion if alerts spam low-discount routes (Telegram mute/churn)"
+      counter_evidence_urls:
+        - "https://support.travelpayouts.com/hc/en-us/articles/12865117818002-Why-may-a-Project-not-be-accepted-to-some-programs (accessed 2026-12-07)"
+        - "https://support.travelpayouts.com/hc/en-us/articles/203955673-Traffic-types (accessed 2026-12-07)"
+        - "https://affiliates.support.booking.com/kb/s/article/Commission-and-Payments (accessed 2026-12-07)"
+        - "https://www.travelpayouts.com/en/offers/agoda-affiliate-program/ (accessed 2026-12-07)"
+        - "https://core.telegram.org/bots/faq (accessed 2026-12-07)"
+    baseline_comparison:
+      modeled_unit_metric: "2,610.3 VND net EPC (illustrative blend: $120 AOV x 5.5% = 170,610 VND gross, 2.5% raw CVR, 80% R_attr, 15% cancel -> 1.70% CVR_eff, 10% tax)"
+      vs_shopee_mass_coupon_epc_175_2: "14.9x higher net EPC than shopee_mass_coupon (175.2 VND)"
+      target_10m_vnd_mo_requirement: "131 clicks/day pure affiliate (vs 1,950 clicks/day) OR 64 clicks/day + 100 VIP subs at 59k/mo (53,100 VND net/sub)"
+      target_50m_vnd_mo_requirement: "642 clicks/day pure affiliate (vs 9,560 clicks/day) OR 405 clicks/day + 350 VIP subs (at 53,100 VND net/sub after 10% tax + 250k VPS)"
+      dependency_on_unapproved_campaigns: "None (uses Travelpayouts API, bypasses AccessTrade Shopee/Tiki/Lazada bottleneck)"
+      time_to_first_revenue_weeks: "2-4 launch; 4-8+ audience ramp to 131 clicks/day; 6-10 cash payout (post-stay)"
+      go_no_go_validation_test: "Deploy persistent travel domain + live channel before Booking/Agoda review; launch Travelpayouts bot + Airalo/Klook digests for 30 days; require >=1.5% booking CTR and >=500 clicks/mo before building White Label"
+      bear_stress_scenario:
+        assumptions: "-50% CVR (1.25% raw), session cookie drop (R_attr=45%), 25% hotel cancellation, 0 VIP subs, 60-90d post-stay lag"
+        stressed_cvr_eff_pct: 0.422
+        stressed_net_epc_vnd: 647.8
+        epc_collapse_pct: -75.2
+        stressed_clicks_daily_10m: 528
+        operational_impact: "Requires 4.03x base traffic + 60-90d cashflow wait; prioritize 30d Klook/Airalo cookies early"
+
+  - id: OPP_04
+    rank: 4
+    tier: "Tier 2 - Immediate DealTruth VN Pivot"
+    verdict: "VIABLE_SHORT_TERM_BRIDGE"
+    title_vi: "Radar Săn Deal Công Nghệ Không Trần & Shopee XTRA + Máy Tính Giảm Giá Thật/Ảo SSR"
+    title_en: "Uncapped VN Tech Retail & Shopee XTRA Deal Radar + SSR Audit Calculators"
+    monetization_model:
+      model_type: "Uncapped Retail & Marketplace CPS (CellphoneS, FPT Shop, Shopee XTRA, TikTok Beauty/FMCG)"
+      verified_payouts:
+        - "CellphoneS 1%-6% uncapped (cellphones_cps already approved in DealTruth DB)"
+        - "Shopee XTRA uncapped up to 20%-35%; TikTok Shop CPS 1%->50% (tiktok_cps already approved)"
+        - "Modeled tech_retail_xtra Base: 66,000 VND gross/order, 1.79% CVR_eff, 1,060.3 VND net EPC"
+      cookie_and_settlement: "7-day Last-Click (Shopee) / Web session (CellphoneS/FPT); AccessTrade 18th & 25th payouts (200k min)"
+      tax_and_fx_adjustments: "10% VN PIT modeled directly in affiliate_economics.py; 0.98% Shopee affiliate service fee"
+      sources:
+        - "file:///home/quangkhanh/Sale_ecomm/apps/api/src/dealtruth/affiliate_economics.py#L79-L90"
+        - "file:///home/quangkhanh/Sale_ecomm/docs/affiliate_viability_study.md#L15"
+        - "https://socialboost.asia/vi-vn/blog/shopee-affiliate-la-gi-cach-dang-ky-gan-link-va-tinh-hoa-hong (accessed 2026-12-07)"
+        - "https://seller-vn.tiktok.com/university/essay?knowledge_id=6837840205842177&lang=en (accessed 2026-12-07)"
+    automation_leverage:
+      core_mechanism: "3-layer price separation + 30-90d Dual-Anchor + 5-trap detector (T1-T5) + Pillow PNG cards + Telegram golden-hour digests + SSR public calculators"
+      moat_vs_manual: "Exposes fake double-day markups (Macro-F1=1.0000) and avoids 53.3% commission cap loss on 3M+ VND electronics orders"
+      reusable_dealtruth_modules:
+        - "engine/ + adapters/retail_vn.py + adapters/affiliate.py + notifier/card_renderer.py + notifier/telegram.py + /go/{click_code}"
+      estimated_code_reuse_pct: 92
+      new_components_needed:
+        - "Real domain replacing trycloudflare.com Quick Tunnel"
+        - "SSR public SKU audit & interactive discount/commission-cap calculator pages"
+        - "Shopee Affiliate Open GraphQL API integration (pending direct approval)"
+    traffic_and_constraints:
+      primary_channels:
+        - "Telegram channel @affconsole (2 subs baseline -> 4-8+ week audience ramp to 323 clicks/day) & bot /tim, /ma + Facebook/Threads tech deal groups"
+        - "SSR interactive calculators ('Kiểm tra giảm giá thật/ảo 3 lớp', 'Tính trần hoa hồng Shopee 35k/50k vs XTRA')"
+      seo_aio_mitigation: "Replaces pure client-side React SPA with SSR interactive calculators that AI Overviews cannot execute live"
+      platform_anti_automation_compliance: "Start Phase 1 on CellphoneS/Tiki/FPT official feeds; migrate Shopee to Shopee Open GraphQL API (open-api.affiliate.shopee.vn/graphql) after Live corporate/ISV review; <=3-4 Telegram broadcasts/day"
+    failure_modes_and_counter_evidence:
+      risks:
+        - "Still exposed to mobile Last-Click leakage if buyer jumps to KOC Shopee Live/Video before checkout (CVR <1% triggers PIVOT gate)"
+        - "Shopee/Tiki/Lazada CPS currently unapproved on AccessTrade; Shopee Open API Live requires ISV/business review (1-2+ weeks) and Shopee enforces 1-account rule & anti-spam bans"
+        - "Pure client-side SPA + Quick Tunnel yields 0đ if not upgraded to persistent domain + SSR"
+      counter_evidence_urls:
+        - "file:///home/quangkhanh/Sale_ecomm/docs/affiliate_viability_study.md#L14-L18"
+        - "https://banhang.shopee.vn/edu/article/8449 (accessed 2026-12-07)"
+        - "https://github.com/bcat95/shopee-aff (accessed 2026-12-07)"
+        - "https://help.shopee.vn/portal/10/article/122941-C%C3%A1ch-ghi-nh%E1%BA%ADn-Hoa-h%E1%BB%93ng-ch%C6%B0%C6%A1ng-tr%C3%ACnh-Shopee-Affiliate (accessed 2026-12-07)"
+        - "https://help.shopee.vn/portal/10/article/199468 (accessed 2026-12-07)"
+    baseline_comparison:
+      modeled_unit_metric: "1,060.3 VND net EPC (exact tech_retail_xtra Base from affiliate_economics.py)"
+      vs_shopee_mass_coupon_epc_175_2: "6.05x higher net EPC than shopee_mass_coupon (175.2 VND)"
+      target_10m_vnd_mo_requirement: "323 clicks/day (vs 1,950 clicks/day on shopee_mass_coupon)"
+      target_50m_vnd_mo_requirement: "1,580 clicks/day (vs 9,560 clicks/day on shopee_mass_coupon)"
+      dependency_on_unapproved_campaigns: "Low for CellphoneS/TikTok (already approved); Medium for Shopee XTRA (requires direct Shopee Affiliate approval)"
+      time_to_first_revenue_weeks: "1-3 first commission (CellphoneS/TikTok); 4-8+ audience ramp to 323 clicks/day"
+      go_no_go_validation_test: "Execute DealTruth Phase 2 30-day A/B protocol (>=300 clicks); enforce evaluate_viability_gates(): GO if EPC>=400đ & CVR>=2%, STOP if EPC<200đ (35k cap stress), else PIVOT immediately to OPP_02"
+      bear_stress_scenario:
+        assumptions: "-50% CVR (1.4% raw), R_attr=50%, 18% cancel (CVR_eff=0.574%) + fallback check if Shopee XTRA remains unapproved/suspended (35k cap)"
+        stressed_cvr_eff_pct: 0.574
+        uncapped_stressed_epc_vnd: 341.0
+        uncapped_clicks_daily_10m: 1003
+        capped_35k_stressed_epc_vnd: 180.8
+        capped_35k_clicks_daily_10m: 1890
+        operational_impact: "35k-capped stress EPC (180.8 VND < 200 VND) triggers immediate STOP gate in evaluate_viability_gates()"
+
+  - id: OPP_05
+    rank: 5
+    tier: "Tier 3 - Complementary / Hybrid Overlay"
+    verdict: "COMPLEMENTARY_HYBRID"
+    title_vi: "Công Cụ So Sánh & Thẩm Định Điều Kiện Tài Chính, Thẻ Tín Dụng & Bảo Hiểm Tuân Thủ SBV (Hybrid CPA)"
+    title_en: "Compliant VN Finance, Credit-Card & InsurTech Eligibility Utility + Hybrid CPA Hub"
+    monetization_model:
+      model_type: "Finance/Bank/Wallet CPA + InsurTech CPS (Saladin Pro)"
+      verified_payouts:
+        - "Digital bank eKYC: 30,000-100,000+ VND (mbbank_cpa_android, shopeepay_cpr already approved)"
+        - "Credit card approval: 150,000-500,000+ VND (>1M VND premium/loan)"
+        - "Saladin Pro Insurance CPS: up to 65% motorcycle TNDS (~39k+), 52% car TNDS (~216k+), 35% home, 30% accident, 25% travel, 18.5% health, 18% car hull"
+      cookie_and_settlement: "App-install + biometric eKYC / card issuance / policy payment; AccessTrade 18th & 25th payout (200k min); 30-90d clawback audit"
+      tax_and_fx_adjustments: "10% VN PIT withholding modeled directly"
+      sources:
+        - "https://accesstrade.vn/kiem-tien-voi-affiliate-tai-chinh/ (accessed 2026-12-07)"
+        - "https://accesstrade.vn/mo-the-ngan-hang-online/ (accessed 2026-12-07)"
+        - "https://pro.saladin.vn/cong-tac-vien/thu-nhap-ra-sao/ (accessed 2026-12-07)"
+        - "file:///home/quangkhanh/Sale_ecomm/apps/api/src/dealtruth/affiliate_economics.py#L153-L164"
+    automation_leverage:
+      core_mechanism: "Interactive calculators matching credit-card cashback/installment fees and TNDS/health insurance premiums directly inside DealTruth high-ticket checkout decisions"
+      moat_vs_manual: "Transforms raw CPA links into high-intent decision utilities (e.g., 0% installment vs credit-card reward break-even on a 20M VND laptop)"
+      reusable_dealtruth_modules:
+        - "/go/{click_code} tracking + AccessTrade campaign sync (5 approved finance/app campaigns) + Telegram bot"
+      estimated_code_reuse_pct: 50
+      new_components_needed:
+        - "Bank card / TNDS insurance fee matrix & eligibility quiz UI (SSR)"
+        - "Saladin Pro partner integration"
+    traffic_and_constraints:
+      primary_channels:
+        - "Cross-sell from tech retail deal buyers (OPP_04) + SSR personal-finance/insurance calculators (NerdWallet pattern)"
+      seo_aio_mitigation: "Interactive eligibility/installment calculators resist AIO zero-click summaries"
+      platform_anti_automation_compliance: "Zero gift-baited mass signups or emulator/duplicate-IP farming (blocked by SBV Decision 2345, Circular 17/2024 chip-CCCD biometrics, and SIMO fraud database)"
+    failure_modes_and_counter_evidence:
+      risks:
+        - "SBV Decision 2345 & Circular 17/2024 NFC chip-CCCD + facial biometric friction lowers raw eKYC CVR"
+        - "100% clawback on inactive accounts or cancelled cards within 30-90 days"
+        - "Crypto/FX high RevShare (Binance 50% / Exness 40%) excluded from primary recommendation due to VN legal gray-area solicitation risk"
+      counter_evidence_urls:
+        - "https://timo.vn/en/blogs-en/overview-of-decision-2345-qd-nhnn-important-points-for-timo-users/ (accessed 2026-12-07)"
+        - "https://luatvietnam.vn/tai-chinh/thong-tu-17-2024-tt-nhnn-cua-ngan-hang-nha-nuoc-viet-nam-quy-dinh-viec-mo-va-su-dung-tai-khoan-thanh-toan-tai-to-chuc-cung-ung-dich-vu-thanh-toan-358811-d1.html (accessed 2026-12-07)"
+        - "https://vietnamnet.vn/suyt-mat-4-000-ty-dong-vi-lua-dao-he-thong-ngan-hang-da-kip-phanh-gap-2502573.html (accessed 2026-12-07)"
+    baseline_comparison:
+      modeled_unit_metric: "691.2 VND net EPC (hybrid_finance_cpa Base); 1,980.0 VND net EPC on upgraded card/Saladin blend (220k payout, 1.0% CVR_eff, 10% PIT)"
+      vs_shopee_mass_coupon_epc_175_2: "3.95x (baseline hybrid_finance_cpa) to 11.30x (card/insurance blend) higher net EPC"
+      target_10m_vnd_mo_requirement: "495 clicks/day (baseline 60k CPA) or 173 clicks/day (220k card/Saladin blend) vs 1,950 clicks/day"
+      target_50m_vnd_mo_requirement: "2,424 clicks/day (baseline) or 846 clicks/day (card/Saladin blend) vs 9,560 clicks/day"
+      dependency_on_unapproved_campaigns: "Low (mbbank_cpa_android, shopeepay_cpr already approved on AccessTrade)"
+      time_to_first_revenue_weeks: "3-6 (delayed by 30-90d clawback confirmation)"
+      go_no_go_validation_test: "Embed compliant card-installment & Saladin TNDS comparison widget into OPP_04 high-ticket flow; track approved CPA after 60-day clawback audit (must keep approval rate >=70%)"
+      bear_stress_scenario:
+        assumptions: "-50% CVR + 40% eKYC/credit-card rejection and clawback (vs 20% baseline cancel)"
+        stressed_base_epc_vnd: 259.2
+        stressed_base_clicks_daily_10m: 1319
+        stressed_blend_epc_vnd: 742.5
+        stressed_blend_clicks_daily_10m: 461
+        epc_collapse_pct: -62.5
+        operational_impact: "Requires tight income/eligibility pre-screening; keep as cross-sell overlay on OPP_04 rather than standalone traffic target"
+
+  - id: OPP_06
+    rank: 6
+    tier: "Companion-Only / Exclusion Benchmark"
+    verdict: "COMPANION_ONLY_AND_REJECT_GRAY_HAT"
+    title_vi: "Extension MV3 Opt-In (Chỉ Làm Lớp Phụ Trợ) & Ngưỡng Loại Trừ Coupon Đại Trà / Cashback / Gray-Hat"
+    title_en: "Opt-In MV3 Extension Companion & Mass-Coupon / Cashback / Gray-Hat Exclusion Benchmark"
+    monetization_model:
+      model_type: "Pure Mass-Coupon CPS / 50%-70% Cashback Spread / Gray-Hat Bots (Rejected as Standalone) vs Opt-In Funnel to OPP_02/OPP_04"
+      verified_payouts:
+        - "Mass coupon CPS: 175.2 VND net EPC (shopee_mass_coupon Base)"
+        - "60%-shared Cashback on mass coupon: 70.1 VND net EPC retained (40% of 175.2 VND)"
+        - "Keepa dual-funnel benchmark: Free extension -> Keepa Pro EUR 29/mo"
+      cookie_and_settlement: "7-day Last-Click (mass coupon); Chrome CWS June 10, 2025 bars silent injection without tangible immediate benefit"
+      tax_and_fx_adjustments: "10% VN PIT modeled on domestic CPS"
+      sources:
+        - "https://developer.chrome.com/blog/cws-policy-update-affiliate-ads-2025 (accessed 2026-12-07)"
+        - "https://fintechnews.sg/129676/payments/shopback-profit-2025/ (accessed 2026-12-07)"
+        - "https://keepa.com/api-docs/plans-tokens.html (accessed 2026-12-07)"
+        - "file:///home/quangkhanh/Sale_ecomm/research/competitor_benchmark.yaml#L45-L55"
+    automation_leverage:
+      core_mechanism: "Shadow-DOM HUD + sequential tab capture provides point-of-purchase 3-layer price verification ONLY when user explicitly opens product page or clicks CTA"
+      moat_vs_manual: "Standalone coupon/cashback injection adds zero defensibility post-Honey scandal; value exists only as an opt-in data/trust companion feeding OPP_02/OPP_04"
+      reusable_dealtruth_modules:
+        - "apps/extension/ (Shadow-DOM HUD, extractors.ts, service_worker.ts) kept strictly zero-cookie-stuffing"
+      estimated_code_reuse_pct: 100
+      new_components_needed:
+        - "Strict CWS June 2025 disclosure modal & explicit opt-in CTA enforcement (disable background auto-affiliate injection)"
+    traffic_and_constraints:
+      primary_channels:
+        - "Existing OPP_02/OPP_04 users installing opt-in price-history HUD (NOT cold CWS coupon SEO)"
+      seo_aio_mitigation: "Avoids thin coupon SEO completely (Site Reputation Abuse / Scaled Content Abuse)"
+      platform_anti_automation_compliance: "Zero silent cookie stuffing (Chrome CWS June 2025), zero checkout/scalping bots (Amazon vs Perplexity, FTC BOTS Act), zero multi-account farms (Shopee/TikTok bans), zero Telegram cold DM spam (PeerFlood)"
+    failure_modes_and_counter_evidence:
+      risks:
+        - "PayPal Honey (acquired $4B) lost 3M-7M users, faced Rakuten/Impact/Awin suspensions and class action (In re PayPal Honey) after Dec 2024 cookie-hijacking exposé"
+        - "ShopBack required ~500k daily tx and still posted US$23.1M FY2025 core operating loss"
+        - "Amazon sued Perplexity AI (Nov 2025) over unauthorized shopping-agent checkouts; FTC enforces BOTS Act against automated purchase bots"
+        - "Google Scaled Content Abuse / SRA de-indexed bulk autoblogs and Forbes Advisor affiliate sections"
+      counter_evidence_urls:
+        - "https://www.cohenmilstein.com/case-study/in-re-paypal-honey-browser-extension-litigation/ (accessed 2026-12-07)"
+        - "https://en.wikipedia.org/wiki/PayPal_Honey (accessed 2026-12-07)"
+        - "https://fintechnews.sg/129676/payments/shopback-profit-2025/ (accessed 2026-12-07)"
+        - "https://www.theguardian.com/technology/2025/nov/05/amazon-perplexity-ai-lawsuit (accessed 2026-12-07)"
+        - "https://www.ftc.gov/business-guidance/blog/2025/04/bots-act-compliance-time-refresher (accessed 2026-12-07)"
+        - "https://www.sistrix.com/blog/google-tightens-site-reputation-abuse-policy-and-removes-forbes-advisor-from-the-index/ (accessed 2026-12-07)"
+    baseline_comparison:
+      modeled_unit_metric: "175.2 VND net EPC (mass coupon) or 70.1 VND net EPC retained (60% cashback); Negative EV for gray-hat bots due to account/payout forfeiture"
+      vs_shopee_mass_coupon_epc_175_2: "1.0x (identical trap) to 0.4x (cashback) or negative EV (account bans)"
+      target_10m_vnd_mo_requirement: "1,950 clicks/day (mass coupon) or 4,876 clicks/day (60% cashback)"
+      target_50m_vnd_mo_requirement: "9,560 clicks/day (mass coupon) or 23,902 clicks/day (60% cashback)"
+      dependency_on_unapproved_campaigns: "High (requires Shopee/Tiki/Lazada approvals + survives constant compliance risk)"
+      time_to_first_revenue_weeks: "Rejected as standalone business model; deployable only as free opt-in companion to OPP_02/OPP_04"
+      go_no_go_validation_test: "Audit apps/extension/ against Chrome CWS June 2025 checklist; reject any feature requiring silent link rewriting or unconsented automation"

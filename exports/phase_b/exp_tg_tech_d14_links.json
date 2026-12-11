@@ -1,0 +1,650 @@
+{
+  "generated_at": "2026-12-11T12:52:40+07:00",
+  "experiment_group": "exp_tg_tech_d14",
+  "cellphones_deals": [
+    {
+      "id": 16,
+      "click_code": "ZWtOMU9zj",
+      "platform": "cellphones",
+      "experiment_group": "exp_tg_tech_d14",
+      "target_url": "https://cellphones.com.vn/tai-nghe-chup-tai-sony-wh-1000xm5.html",
+      "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?utm_campaign=exp_tg_tech_d14&sub4=oneatweb&sub5=pub-api&url=https%3A%2F%2Fcellphones.com.vn%2Ftai-nghe-chup-tai-sony-wh-1000xm5.html&utm_content=exp_tg_tech_d14&utm_source=dealtruth&utm_medium=telegram",
+      "short_link": "https://shorten.asia/WfXaNUXn",
+      "click_count": 0,
+      "sku_id": 53,
+      "canonical_slug": "sony-wh-1000xm5",
+      "title": "Tai nghe Bluetooth chụp tai Sony WH-1000XM5",
+      "shop_name": "CellphoneS",
+      "selling_price_vnd": 5990000,
+      "original_price_vnd": 7990000,
+      "effective_public_price_vnd": 5990000,
+      "best_buy_link": "https://shorten.asia/WfXaNUXn",
+      "card_png_path": "/home/quangkhanh/Sale_ecomm/exports/phase_b/cards/sku_53_sony-wh-1000xm5.png"
+    },
+    {
+      "id": 17,
+      "click_code": "axWDl0nHS",
+      "platform": "cellphones",
+      "experiment_group": "exp_tg_tech_d14",
+      "target_url": "https://cellphones.com.vn/apple-airpods-5.html",
+      "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?url=https%3A%2F%2Fcellphones.com.vn%2Fapple-airpods-5.html&utm_source=dealtruth&utm_medium=telegram&utm_campaign=exp_tg_tech_d14&utm_content=exp_tg_tech_d14",
+      "short_link": "",
+      "click_count": 0,
+      "sku_id": 6,
+      "canonical_slug": "apple-airpods-5",
+      "title": "Tai nghe Bluetooth Apple AirPods 5 2026 Sạc Có Dây (MKFW4)",
+      "shop_name": "CellphoneS",
+      "selling_price_vnd": 3590000,
+      "original_price_vnd": 3790000,
+      "effective_public_price_vnd": 3590000,
+      "best_buy_link": "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?url=https%3A%2F%2Fcellphones.com.vn%2Fapple-airpods-5.html&utm_source=dealtruth&utm_medium=telegram&utm_campaign=exp_tg_tech_d14&utm_content=exp_tg_tech_d14",
+      "card_png_path": "/home/quangkhanh/Sale_ecomm/exports/phase_b/cards/sku_6_apple-airpods-5.png"
+    },
+    {
+      "id": 18,
+      "click_code": "ZXMcOx7ni",
+      "platform": "cellphones",
+      "experiment_group": "exp_tg_tech_d14",
+      "target_url": "https://cellphones.com.vn/chuot-khong-day-logitech-mx-master-3s.html",
+      "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?utm_campaign=exp_tg_tech_d14&sub4=oneatweb&sub5=pub-api&url=https%3A%2F%2Fcellphones.com.vn%2Fchuot-khong-day-logitech-mx-master-3s.html&utm_content=exp_tg_tech_d14&utm_source=dealtruth&utm_medium=telegram",
+      "short_link": "https://shorten.asia/zCU8wDtg",
+      "click_count": 0,
+      "sku_id": 55,
+      "canonical_slug": "logitech-mx-master-3s",
+      "title": "Chuột không dây Logitech MX Master 3S",
+      "shop_name": "CellphoneS",
+      "selling_price_vnd": 2190000,
+      "original_price_vnd": 2990000,
+      "effective_public_price_vnd": 2190000,
+      "best_buy_link": "https://shorten.asia/zCU8wDtg",
+      "card_png_path": "/home/quangkhanh/Sale_ecomm/exports/phase_b/cards/sku_55_logitech-mx-master-3s.png"
+    },
+    {
+      "id": 19,
+      "click_code": "UQGFF5GUL",
+      "platform": "cellphones",
+      "experiment_group": "exp_tg_tech_d14",
+      "target_url": "https://cellphones.com.vn/may-loc-khong-khi-xiaomi-air-purifier-4-compact.html",
+      "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?url=https%3A%2F%2Fcellphones.com.vn%2Fmay-loc-khong-khi-xiaomi-air-purifier-4-compact.html&utm_source=dealtruth&utm_medium=telegram&utm_campaign=exp_tg_tech_d14&utm_content=exp_tg_tech_d14",
+      "short_link": "",
+      "click_count": 0,
+      "sku_id": 56,
+      "canonical_slug": "xiaomi-air-purifier-4-compact",
+      "title": "Máy lọc không khí Xiaomi Air Purifier 4 Compact",
+      "shop_name": "CellphoneS",
+      "selling_price_vnd": 1890000,
+      "original_price_vnd": 2590000,
+      "effective_public_price_vnd": 1890000,
+      "best_buy_link": "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?url=https%3A%2F%2Fcellphones.com.vn%2Fmay-loc-khong-khi-xiaomi-air-purifier-4-compact.html&utm_source=dealtruth&utm_medium=telegram&utm_campaign=exp_tg_tech_d14&utm_content=exp_tg_tech_d14",
+      "card_png_path": "/home/quangkhanh/Sale_ecomm/exports/phase_b/cards/sku_56_xiaomi-air-purifier-4-compact.png"
+    },
+    {
+      "id": 20,
+      "click_code": "WTnP7amCb",
+      "platform": "cellphones",
+      "experiment_group": "exp_tg_tech_d14",
+      "target_url": "https://cellphones.com.vn/loa-bluetooth-jbl-go-4.html",
+      "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?utm_campaign=exp_tg_tech_d14&sub4=oneatweb&sub5=pub-api&url=https%3A%2F%2Fcellphones.com.vn%2Floa-bluetooth-jbl-go-4.html&utm_content=exp_tg_tech_d14&utm_source=dealtruth&utm_medium=telegram",
+      "short_link": "https://shorten.asia/WeP6pJc1",
+      "click_count": 0,
+      "sku_id": 57,
+      "canonical_slug": "jbl-go-4",
+      "title": "Loa Bluetooth JBL Go 4",
+      "shop_name": "CellphoneS",
+      "selling_price_vnd": 970000,
+      "original_price_vnd": 1070000,
+      "effective_public_price_vnd": 970000,
+      "best_buy_link": "https://shorten.asia/WeP6pJc1",
+      "card_png_path": "/home/quangkhanh/Sale_ecomm/exports/phase_b/cards/sku_57_jbl-go-4.png"
+    },
+    {
+      "id": 21,
+      "click_code": "7Wu8ostlm",
+      "platform": "cellphones",
+      "experiment_group": "exp_tg_tech_d14",
+      "target_url": "https://cellphones.com.vn/macbook-air-m3-13-inch-2024.html",
+      "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?url=https%3A%2F%2Fcellphones.com.vn%2Fmacbook-air-m3-13-inch-2024.html&utm_source=dealtruth&utm_medium=telegram&utm_campaign=exp_tg_tech_d14&utm_content=exp_tg_tech_d14",
+      "short_link": "",
+      "click_count": 0,
+      "sku_id": 52,
+      "canonical_slug": "apple-macbook-air-m3-13-2024",
+      "title": "MacBook Air M3 13 inch 2024 8GB - 256GB | Chính hãng Apple Việt Nam",
+      "shop_name": "CellphoneS",
+      "selling_price_vnd": 18990000,
+      "original_price_vnd": 27990000,
+      "effective_public_price_vnd": 18990000,
+      "best_buy_link": "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?url=https%3A%2F%2Fcellphones.com.vn%2Fmacbook-air-m3-13-inch-2024.html&utm_source=dealtruth&utm_medium=telegram&utm_campaign=exp_tg_tech_d14&utm_content=exp_tg_tech_d14",
+      "card_png_path": "/home/quangkhanh/Sale_ecomm/exports/phase_b/cards/sku_52_apple-macbook-air-m3-13-2024.png"
+    },
+    {
+      "id": 22,
+      "click_code": "LrZZo7YZz",
+      "platform": "cellphones",
+      "experiment_group": "exp_tg_tech_d14",
+      "target_url": "https://cellphones.com.vn/samsung-galaxy-s24-ultra.html",
+      "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?utm_campaign=exp_tg_tech_d14&sub4=oneatweb&sub5=pub-api&url=https%3A%2F%2Fcellphones.com.vn%2Fsamsung-galaxy-s24-ultra.html&utm_content=exp_tg_tech_d14&utm_source=dealtruth&utm_medium=telegram",
+      "short_link": "https://shorten.asia/Qdq4yvBx",
+      "click_count": 0,
+      "sku_id": 51,
+      "canonical_slug": "samsung-galaxy-s24-ultra-256gb",
+      "title": "Samsung Galaxy S24 Ultra 12GB 256GB",
+      "shop_name": "CellphoneS",
+      "selling_price_vnd": 25290000,
+      "original_price_vnd": 29450000,
+      "effective_public_price_vnd": 25290000,
+      "best_buy_link": "https://shorten.asia/Qdq4yvBx",
+      "card_png_path": "/home/quangkhanh/Sale_ecomm/exports/phase_b/cards/sku_51_samsung-galaxy-s24-ultra-256gb.png"
+    },
+    {
+      "id": 23,
+      "click_code": "NXyTwH7HG",
+      "platform": "cellphones",
+      "experiment_group": "exp_tg_tech_d14",
+      "target_url": "https://cellphones.com.vn/iphone-16-pro-max.html",
+      "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?utm_campaign=exp_tg_tech_d14&sub4=oneatweb&sub5=pub-api&url=https%3A%2F%2Fcellphones.com.vn%2Fiphone-16-pro-max.html&utm_content=exp_tg_tech_d14&utm_source=dealtruth&utm_medium=telegram",
+      "short_link": "https://shorten.asia/HCu149j2",
+      "click_count": 0,
+      "sku_id": 50,
+      "canonical_slug": "apple-iphone-16-pro-max-256gb",
+      "title": "Điện thoại iPhone 16 Pro Max 256GB",
+      "shop_name": "CellphoneS",
+      "selling_price_vnd": 30990000,
+      "original_price_vnd": 34990000,
+      "effective_public_price_vnd": 30990000,
+      "best_buy_link": "https://shorten.asia/HCu149j2",
+      "card_png_path": "/home/quangkhanh/Sale_ecomm/exports/phase_b/cards/sku_50_apple-iphone-16-pro-max-256gb.png"
+    },
+    {
+      "id": 24,
+      "click_code": "cS2WAtTzA",
+      "platform": "cellphones",
+      "experiment_group": "exp_tg_tech_d14",
+      "target_url": "https://cellphones.com.vn/loa-bluetooth-marshall-emberton-ii.html",
+      "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?utm_campaign=exp_tg_tech_d14&sub4=oneatweb&sub5=pub-api&url=https%3A%2F%2Fcellphones.com.vn%2Floa-bluetooth-marshall-emberton-ii.html&utm_content=exp_tg_tech_d14&utm_source=dealtruth&utm_medium=telegram",
+      "short_link": "https://shorten.asia/e3Ad2zgN",
+      "click_count": 0,
+      "sku_id": 54,
+      "canonical_slug": "marshall-emberton-ii",
+      "title": "Loa Bluetooth Marshall Emberton II",
+      "shop_name": "CellphoneS",
+      "selling_price_vnd": 3590000,
+      "original_price_vnd": 4990000,
+      "effective_public_price_vnd": 3590000,
+      "best_buy_link": "https://shorten.asia/e3Ad2zgN",
+      "card_png_path": "/home/quangkhanh/Sale_ecomm/exports/phase_b/cards/sku_54_marshall-emberton-ii.png"
+    },
+    {
+      "id": 25,
+      "click_code": "0uJUaGpnc",
+      "platform": "cellphones",
+      "experiment_group": "exp_tg_tech_d14",
+      "target_url": "https://cellphones.com.vn/iphone-18-pro-max.html",
+      "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?url=https%3A%2F%2Fcellphones.com.vn%2Fiphone-18-pro-max.html&utm_source=dealtruth&utm_medium=telegram&utm_campaign=exp_tg_tech_d14&utm_content=exp_tg_tech_d14",
+      "short_link": "",
+      "click_count": 0,
+      "sku_id": 12,
+      "canonical_slug": "apple-iphone-18-pro-max",
+      "title": "iPhone 18 Pro Max 256GB",
+      "shop_name": "CellphoneS",
+      "selling_price_vnd": 41490000,
+      "original_price_vnd": 41990000,
+      "effective_public_price_vnd": 41490000,
+      "best_buy_link": "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?url=https%3A%2F%2Fcellphones.com.vn%2Fiphone-18-pro-max.html&utm_source=dealtruth&utm_medium=telegram&utm_campaign=exp_tg_tech_d14&utm_content=exp_tg_tech_d14",
+      "card_png_path": "/home/quangkhanh/Sale_ecomm/exports/phase_b/cards/sku_12_apple-iphone-18-pro-max.png"
+    }
+  ],
+  "opp05_offers": [
+    {
+      "campaign_id": "7073874095910363548",
+      "merchant": "shopeepay_cpr",
+      "kind": "ewallet",
+      "title_vi": "Ví ShopeePay — Ưu đãi thanh toán QR & Voucher Sàn",
+      "benefit_vi": "Liên kết ví thanh toán không tiền mặt, thường xuyên có mã giảm 20.000đ–50.000đ khi mua đồ công nghệ & thanh toán hóa đơn.",
+      "compliance_note_vi": "Chỉ áp dụng cho người dùng mới thực hiện định danh hợp lệ trên ứng dụng chính thức.",
+      "est_user_saving_vnd": 40000,
+      "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/7073874095910363548?url=https%3A%2F%2Fmotaikhoanspp.caiapp.online&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+      "click_code": "k2I3o5xZh",
+      "tracked_go_path": "/go/k2I3o5xZh",
+      "click_count": 1
+    },
+    {
+      "campaign_id": "5325601808419035241",
+      "merchant": "mbbank_cpa_android",
+      "kind": "digital_bank",
+      "title_vi": "Tài khoản số MB Bank — Chuyển khoản QR & Ưu đãi Thẻ/Trả góp",
+      "benefit_vi": "Mở tài khoản ngân hàng số miễn phí chuyển khoản, thuận tiện thanh toán VietQR tại CellphoneS/FPT và xét mở thẻ tín dụng hoàn tiền.",
+      "compliance_note_vi": "Yêu cầu eKYC sinh trắc học & CCCD gắn chip chính chủ theo Quyết định 2345/QĐ-NHNN và Thông tư 17/2024/TT-NHNN.",
+      "est_user_saving_vnd": 50000,
+      "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/5325601808419035241?url=https%3A%2F%2Fmobile.mbbank.com.vn%2Freferral%2Findex.html&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+      "click_code": "eScAWMWLw",
+      "tracked_go_path": "/go/eScAWMWLw",
+      "click_count": 1
+    },
+    {
+      "campaign_id": "5362024590309119355",
+      "merchant": "beapp_ios",
+      "kind": "super_app",
+      "title_vi": "Ứng dụng Be (iOS) — Giao nhận & Thanh toán Ví/Thẻ",
+      "benefit_vi": "Đặt xe, giao hàng nhanh trong ngày và tích hợp ưu đãi thẻ ngân hàng số Cake by VPBank.",
+      "compliance_note_vi": "Áp dụng cho người dùng iOS đăng ký mới và phát sinh chuyến đi/giao dịch thực tế.",
+      "est_user_saving_vnd": 30000,
+      "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/5362024590309119355?url=https%3A%2F%2Fapp.appsflyer.com%2Fid1440565902&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+      "click_code": "SbkBNTtFp",
+      "tracked_go_path": "/go/SbkBNTtFp",
+      "click_count": 0
+    },
+    {
+      "campaign_id": "5361976485182557291",
+      "merchant": "beapp_android",
+      "kind": "super_app",
+      "title_vi": "Ứng dụng Be (Android) — Giao nhận & Thanh toán Ví/Thẻ",
+      "benefit_vi": "Đặt xe, giao hàng nhanh trong ngày và tích hợp ưu đãi thẻ ngân hàng số Cake by VPBank.",
+      "compliance_note_vi": "Áp dụng cho người dùng Android đăng ký mới và phát sinh chuyến đi/giao dịch thực tế.",
+      "est_user_saving_vnd": 30000,
+      "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/5361976485182557291?url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dxyz.be.customer&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+      "click_code": "E46ACokzt",
+      "tracked_go_path": "/go/E46ACokzt",
+      "click_count": 0
+    }
+  ],
+  "opp05_brackets": {
+    "1000000": {
+      "item_price_vnd": 1000000,
+      "installment_months": 6,
+      "recommended_option_id": "ewallet_qr",
+      "recommended_label_vi": "Thanh toán thẳng Ví / Ngân hàng số (VietQR / ShopeePay)",
+      "max_saving_vnd": 50000,
+      "options": [
+        {
+          "id": "ewallet_qr",
+          "label_vi": "Thanh toán thẳng Ví / Ngân hàng số (VietQR / ShopeePay)",
+          "net_outlay_vnd": 950000,
+          "saving_vs_sticker_vnd": 50000,
+          "monthly_payment_vnd": 950000,
+          "note_vi": "Trừ ngay mã thanh toán QR/Ví ~50.000đ. không phát sinh phí chuyển đổi."
+        },
+        {
+          "id": "credit_card_cashback",
+          "label_vi": "Quẹt thẻ tín dụng hoàn tiền (3%. trần 300.000đ)",
+          "net_outlay_vnd": 970000,
+          "saving_vs_sticker_vnd": 30000,
+          "monthly_payment_vnd": 970000,
+          "note_vi": "Tối ưu nhất nếu bạn tất toán dư nợ đúng hạn 45–55 ngày (0đ lãi phát sinh)."
+        },
+        {
+          "id": "installment_0pct",
+          "label_vi": "Trả góp 0% lãi suất (6 tháng, phí chuyển đổi 2.5%)",
+          "net_outlay_vnd": 1025000,
+          "saving_vs_sticker_vnd": -25000,
+          "monthly_payment_vnd": 170833,
+          "note_vi": "Mỗi tháng trả ~170.833đ; tổng chi thực tế đội thêm 25.000đ phí chuyển đổi kỳ hạn."
+        }
+      ],
+      "insurance_reference": {
+        "device_accidental_est_vnd": 35000,
+        "motorbike_tnds_mandatory_vnd": 66000,
+        "car_4_5_seat_tnds_mandatory_vnd": 480700,
+        "note_vi": "Chỉ mua kèm bảo hiểm thiết bị/rơi vỡ khi chi phí <= 4% giá trị máy và đọc rõ mức khấu trừ."
+      },
+      "offers": [
+        {
+          "campaign_id": "7073874095910363548",
+          "merchant": "shopeepay_cpr",
+          "kind": "ewallet",
+          "title_vi": "Ví ShopeePay — Ưu đãi thanh toán QR & Voucher Sàn",
+          "benefit_vi": "Liên kết ví thanh toán không tiền mặt, thường xuyên có mã giảm 20.000đ–50.000đ khi mua đồ công nghệ & thanh toán hóa đơn.",
+          "compliance_note_vi": "Chỉ áp dụng cho người dùng mới thực hiện định danh hợp lệ trên ứng dụng chính thức.",
+          "est_user_saving_vnd": 40000,
+          "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/7073874095910363548?url=https%3A%2F%2Fmotaikhoanspp.caiapp.online&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+          "click_code": "k2I3o5xZh",
+          "tracked_go_path": "/go/k2I3o5xZh",
+          "click_count": 1
+        },
+        {
+          "campaign_id": "5325601808419035241",
+          "merchant": "mbbank_cpa_android",
+          "kind": "digital_bank",
+          "title_vi": "Tài khoản số MB Bank — Chuyển khoản QR & Ưu đãi Thẻ/Trả góp",
+          "benefit_vi": "Mở tài khoản ngân hàng số miễn phí chuyển khoản, thuận tiện thanh toán VietQR tại CellphoneS/FPT và xét mở thẻ tín dụng hoàn tiền.",
+          "compliance_note_vi": "Yêu cầu eKYC sinh trắc học & CCCD gắn chip chính chủ theo Quyết định 2345/QĐ-NHNN và Thông tư 17/2024/TT-NHNN.",
+          "est_user_saving_vnd": 50000,
+          "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/5325601808419035241?url=https%3A%2F%2Fmobile.mbbank.com.vn%2Freferral%2Findex.html&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+          "click_code": "eScAWMWLw",
+          "tracked_go_path": "/go/eScAWMWLw",
+          "click_count": 1
+        },
+        {
+          "campaign_id": "5362024590309119355",
+          "merchant": "beapp_ios",
+          "kind": "super_app",
+          "title_vi": "Ứng dụng Be (iOS) — Giao nhận & Thanh toán Ví/Thẻ",
+          "benefit_vi": "Đặt xe, giao hàng nhanh trong ngày và tích hợp ưu đãi thẻ ngân hàng số Cake by VPBank.",
+          "compliance_note_vi": "Áp dụng cho người dùng iOS đăng ký mới và phát sinh chuyến đi/giao dịch thực tế.",
+          "est_user_saving_vnd": 30000,
+          "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/5362024590309119355?url=https%3A%2F%2Fapp.appsflyer.com%2Fid1440565902&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+          "click_code": "SbkBNTtFp",
+          "tracked_go_path": "/go/SbkBNTtFp",
+          "click_count": 0
+        },
+        {
+          "campaign_id": "5361976485182557291",
+          "merchant": "beapp_android",
+          "kind": "super_app",
+          "title_vi": "Ứng dụng Be (Android) — Giao nhận & Thanh toán Ví/Thẻ",
+          "benefit_vi": "Đặt xe, giao hàng nhanh trong ngày và tích hợp ưu đãi thẻ ngân hàng số Cake by VPBank.",
+          "compliance_note_vi": "Áp dụng cho người dùng Android đăng ký mới và phát sinh chuyến đi/giao dịch thực tế.",
+          "est_user_saving_vnd": 30000,
+          "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/5361976485182557291?url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dxyz.be.customer&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+          "click_code": "E46ACokzt",
+          "tracked_go_path": "/go/E46ACokzt",
+          "click_count": 0
+        }
+      ]
+    },
+    "6000000": {
+      "item_price_vnd": 6000000,
+      "installment_months": 6,
+      "recommended_option_id": "credit_card_cashback",
+      "recommended_label_vi": "Quẹt thẻ tín dụng hoàn tiền (3%. trần 300.000đ)",
+      "max_saving_vnd": 180000,
+      "options": [
+        {
+          "id": "ewallet_qr",
+          "label_vi": "Thanh toán thẳng Ví / Ngân hàng số (VietQR / ShopeePay)",
+          "net_outlay_vnd": 5950000,
+          "saving_vs_sticker_vnd": 50000,
+          "monthly_payment_vnd": 5950000,
+          "note_vi": "Trừ ngay mã thanh toán QR/Ví ~50.000đ. không phát sinh phí chuyển đổi."
+        },
+        {
+          "id": "credit_card_cashback",
+          "label_vi": "Quẹt thẻ tín dụng hoàn tiền (3%. trần 300.000đ)",
+          "net_outlay_vnd": 5820000,
+          "saving_vs_sticker_vnd": 180000,
+          "monthly_payment_vnd": 5820000,
+          "note_vi": "Tối ưu nhất nếu bạn tất toán dư nợ đúng hạn 45–55 ngày (0đ lãi phát sinh)."
+        },
+        {
+          "id": "installment_0pct",
+          "label_vi": "Trả góp 0% lãi suất (6 tháng, phí chuyển đổi 2.5%)",
+          "net_outlay_vnd": 6150000,
+          "saving_vs_sticker_vnd": -150000,
+          "monthly_payment_vnd": 1025000,
+          "note_vi": "Mỗi tháng trả ~1.025.000đ; tổng chi thực tế đội thêm 150.000đ phí chuyển đổi kỳ hạn."
+        }
+      ],
+      "insurance_reference": {
+        "device_accidental_est_vnd": 210000,
+        "motorbike_tnds_mandatory_vnd": 66000,
+        "car_4_5_seat_tnds_mandatory_vnd": 480700,
+        "note_vi": "Chỉ mua kèm bảo hiểm thiết bị/rơi vỡ khi chi phí <= 4% giá trị máy và đọc rõ mức khấu trừ."
+      },
+      "offers": [
+        {
+          "campaign_id": "7073874095910363548",
+          "merchant": "shopeepay_cpr",
+          "kind": "ewallet",
+          "title_vi": "Ví ShopeePay — Ưu đãi thanh toán QR & Voucher Sàn",
+          "benefit_vi": "Liên kết ví thanh toán không tiền mặt, thường xuyên có mã giảm 20.000đ–50.000đ khi mua đồ công nghệ & thanh toán hóa đơn.",
+          "compliance_note_vi": "Chỉ áp dụng cho người dùng mới thực hiện định danh hợp lệ trên ứng dụng chính thức.",
+          "est_user_saving_vnd": 40000,
+          "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/7073874095910363548?url=https%3A%2F%2Fmotaikhoanspp.caiapp.online&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+          "click_code": "k2I3o5xZh",
+          "tracked_go_path": "/go/k2I3o5xZh",
+          "click_count": 1
+        },
+        {
+          "campaign_id": "5325601808419035241",
+          "merchant": "mbbank_cpa_android",
+          "kind": "digital_bank",
+          "title_vi": "Tài khoản số MB Bank — Chuyển khoản QR & Ưu đãi Thẻ/Trả góp",
+          "benefit_vi": "Mở tài khoản ngân hàng số miễn phí chuyển khoản, thuận tiện thanh toán VietQR tại CellphoneS/FPT và xét mở thẻ tín dụng hoàn tiền.",
+          "compliance_note_vi": "Yêu cầu eKYC sinh trắc học & CCCD gắn chip chính chủ theo Quyết định 2345/QĐ-NHNN và Thông tư 17/2024/TT-NHNN.",
+          "est_user_saving_vnd": 50000,
+          "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/5325601808419035241?url=https%3A%2F%2Fmobile.mbbank.com.vn%2Freferral%2Findex.html&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+          "click_code": "eScAWMWLw",
+          "tracked_go_path": "/go/eScAWMWLw",
+          "click_count": 1
+        },
+        {
+          "campaign_id": "5362024590309119355",
+          "merchant": "beapp_ios",
+          "kind": "super_app",
+          "title_vi": "Ứng dụng Be (iOS) — Giao nhận & Thanh toán Ví/Thẻ",
+          "benefit_vi": "Đặt xe, giao hàng nhanh trong ngày và tích hợp ưu đãi thẻ ngân hàng số Cake by VPBank.",
+          "compliance_note_vi": "Áp dụng cho người dùng iOS đăng ký mới và phát sinh chuyến đi/giao dịch thực tế.",
+          "est_user_saving_vnd": 30000,
+          "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/5362024590309119355?url=https%3A%2F%2Fapp.appsflyer.com%2Fid1440565902&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+          "click_code": "SbkBNTtFp",
+          "tracked_go_path": "/go/SbkBNTtFp",
+          "click_count": 0
+        },
+        {
+          "campaign_id": "5361976485182557291",
+          "merchant": "beapp_android",
+          "kind": "super_app",
+          "title_vi": "Ứng dụng Be (Android) — Giao nhận & Thanh toán Ví/Thẻ",
+          "benefit_vi": "Đặt xe, giao hàng nhanh trong ngày và tích hợp ưu đãi thẻ ngân hàng số Cake by VPBank.",
+          "compliance_note_vi": "Áp dụng cho người dùng Android đăng ký mới và phát sinh chuyến đi/giao dịch thực tế.",
+          "est_user_saving_vnd": 30000,
+          "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/5361976485182557291?url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dxyz.be.customer&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+          "click_code": "E46ACokzt",
+          "tracked_go_path": "/go/E46ACokzt",
+          "click_count": 0
+        }
+      ]
+    },
+    "19000000": {
+      "item_price_vnd": 19000000,
+      "installment_months": 6,
+      "recommended_option_id": "credit_card_cashback",
+      "recommended_label_vi": "Quẹt thẻ tín dụng hoàn tiền (3%. trần 300.000đ)",
+      "max_saving_vnd": 300000,
+      "options": [
+        {
+          "id": "ewallet_qr",
+          "label_vi": "Thanh toán thẳng Ví / Ngân hàng số (VietQR / ShopeePay)",
+          "net_outlay_vnd": 18950000,
+          "saving_vs_sticker_vnd": 50000,
+          "monthly_payment_vnd": 18950000,
+          "note_vi": "Trừ ngay mã thanh toán QR/Ví ~50.000đ. không phát sinh phí chuyển đổi."
+        },
+        {
+          "id": "credit_card_cashback",
+          "label_vi": "Quẹt thẻ tín dụng hoàn tiền (3%. trần 300.000đ)",
+          "net_outlay_vnd": 18700000,
+          "saving_vs_sticker_vnd": 300000,
+          "monthly_payment_vnd": 18700000,
+          "note_vi": "Tối ưu nhất nếu bạn tất toán dư nợ đúng hạn 45–55 ngày (0đ lãi phát sinh)."
+        },
+        {
+          "id": "installment_0pct",
+          "label_vi": "Trả góp 0% lãi suất (6 tháng, phí chuyển đổi 2.5%)",
+          "net_outlay_vnd": 19475000,
+          "saving_vs_sticker_vnd": -475000,
+          "monthly_payment_vnd": 3245833,
+          "note_vi": "Mỗi tháng trả ~3.245.833đ; tổng chi thực tế đội thêm 475.000đ phí chuyển đổi kỳ hạn."
+        }
+      ],
+      "insurance_reference": {
+        "device_accidental_est_vnd": 665000,
+        "motorbike_tnds_mandatory_vnd": 66000,
+        "car_4_5_seat_tnds_mandatory_vnd": 480700,
+        "note_vi": "Chỉ mua kèm bảo hiểm thiết bị/rơi vỡ khi chi phí <= 4% giá trị máy và đọc rõ mức khấu trừ."
+      },
+      "offers": [
+        {
+          "campaign_id": "7073874095910363548",
+          "merchant": "shopeepay_cpr",
+          "kind": "ewallet",
+          "title_vi": "Ví ShopeePay — Ưu đãi thanh toán QR & Voucher Sàn",
+          "benefit_vi": "Liên kết ví thanh toán không tiền mặt, thường xuyên có mã giảm 20.000đ–50.000đ khi mua đồ công nghệ & thanh toán hóa đơn.",
+          "compliance_note_vi": "Chỉ áp dụng cho người dùng mới thực hiện định danh hợp lệ trên ứng dụng chính thức.",
+          "est_user_saving_vnd": 40000,
+          "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/7073874095910363548?url=https%3A%2F%2Fmotaikhoanspp.caiapp.online&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+          "click_code": "k2I3o5xZh",
+          "tracked_go_path": "/go/k2I3o5xZh",
+          "click_count": 1
+        },
+        {
+          "campaign_id": "5325601808419035241",
+          "merchant": "mbbank_cpa_android",
+          "kind": "digital_bank",
+          "title_vi": "Tài khoản số MB Bank — Chuyển khoản QR & Ưu đãi Thẻ/Trả góp",
+          "benefit_vi": "Mở tài khoản ngân hàng số miễn phí chuyển khoản, thuận tiện thanh toán VietQR tại CellphoneS/FPT và xét mở thẻ tín dụng hoàn tiền.",
+          "compliance_note_vi": "Yêu cầu eKYC sinh trắc học & CCCD gắn chip chính chủ theo Quyết định 2345/QĐ-NHNN và Thông tư 17/2024/TT-NHNN.",
+          "est_user_saving_vnd": 50000,
+          "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/5325601808419035241?url=https%3A%2F%2Fmobile.mbbank.com.vn%2Freferral%2Findex.html&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+          "click_code": "eScAWMWLw",
+          "tracked_go_path": "/go/eScAWMWLw",
+          "click_count": 1
+        },
+        {
+          "campaign_id": "5362024590309119355",
+          "merchant": "beapp_ios",
+          "kind": "super_app",
+          "title_vi": "Ứng dụng Be (iOS) — Giao nhận & Thanh toán Ví/Thẻ",
+          "benefit_vi": "Đặt xe, giao hàng nhanh trong ngày và tích hợp ưu đãi thẻ ngân hàng số Cake by VPBank.",
+          "compliance_note_vi": "Áp dụng cho người dùng iOS đăng ký mới và phát sinh chuyến đi/giao dịch thực tế.",
+          "est_user_saving_vnd": 30000,
+          "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/5362024590309119355?url=https%3A%2F%2Fapp.appsflyer.com%2Fid1440565902&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+          "click_code": "SbkBNTtFp",
+          "tracked_go_path": "/go/SbkBNTtFp",
+          "click_count": 0
+        },
+        {
+          "campaign_id": "5361976485182557291",
+          "merchant": "beapp_android",
+          "kind": "super_app",
+          "title_vi": "Ứng dụng Be (Android) — Giao nhận & Thanh toán Ví/Thẻ",
+          "benefit_vi": "Đặt xe, giao hàng nhanh trong ngày và tích hợp ưu đãi thẻ ngân hàng số Cake by VPBank.",
+          "compliance_note_vi": "Áp dụng cho người dùng Android đăng ký mới và phát sinh chuyến đi/giao dịch thực tế.",
+          "est_user_saving_vnd": 30000,
+          "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/5361976485182557291?url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dxyz.be.customer&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+          "click_code": "E46ACokzt",
+          "tracked_go_path": "/go/E46ACokzt",
+          "click_count": 0
+        }
+      ]
+    },
+    "31000000": {
+      "item_price_vnd": 31000000,
+      "installment_months": 6,
+      "recommended_option_id": "credit_card_cashback",
+      "recommended_label_vi": "Quẹt thẻ tín dụng hoàn tiền (3%. trần 300.000đ)",
+      "max_saving_vnd": 300000,
+      "options": [
+        {
+          "id": "ewallet_qr",
+          "label_vi": "Thanh toán thẳng Ví / Ngân hàng số (VietQR / ShopeePay)",
+          "net_outlay_vnd": 30950000,
+          "saving_vs_sticker_vnd": 50000,
+          "monthly_payment_vnd": 30950000,
+          "note_vi": "Trừ ngay mã thanh toán QR/Ví ~50.000đ. không phát sinh phí chuyển đổi."
+        },
+        {
+          "id": "credit_card_cashback",
+          "label_vi": "Quẹt thẻ tín dụng hoàn tiền (3%. trần 300.000đ)",
+          "net_outlay_vnd": 30700000,
+          "saving_vs_sticker_vnd": 300000,
+          "monthly_payment_vnd": 30700000,
+          "note_vi": "Tối ưu nhất nếu bạn tất toán dư nợ đúng hạn 45–55 ngày (0đ lãi phát sinh)."
+        },
+        {
+          "id": "installment_0pct",
+          "label_vi": "Trả góp 0% lãi suất (6 tháng, phí chuyển đổi 2.5%)",
+          "net_outlay_vnd": 31775000,
+          "saving_vs_sticker_vnd": -775000,
+          "monthly_payment_vnd": 5295833,
+          "note_vi": "Mỗi tháng trả ~5.295.833đ; tổng chi thực tế đội thêm 775.000đ phí chuyển đổi kỳ hạn."
+        }
+      ],
+      "insurance_reference": {
+        "device_accidental_est_vnd": 1085000,
+        "motorbike_tnds_mandatory_vnd": 66000,
+        "car_4_5_seat_tnds_mandatory_vnd": 480700,
+        "note_vi": "Chỉ mua kèm bảo hiểm thiết bị/rơi vỡ khi chi phí <= 4% giá trị máy và đọc rõ mức khấu trừ."
+      },
+      "offers": [
+        {
+          "campaign_id": "7073874095910363548",
+          "merchant": "shopeepay_cpr",
+          "kind": "ewallet",
+          "title_vi": "Ví ShopeePay — Ưu đãi thanh toán QR & Voucher Sàn",
+          "benefit_vi": "Liên kết ví thanh toán không tiền mặt, thường xuyên có mã giảm 20.000đ–50.000đ khi mua đồ công nghệ & thanh toán hóa đơn.",
+          "compliance_note_vi": "Chỉ áp dụng cho người dùng mới thực hiện định danh hợp lệ trên ứng dụng chính thức.",
+          "est_user_saving_vnd": 40000,
+          "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/7073874095910363548?url=https%3A%2F%2Fmotaikhoanspp.caiapp.online&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+          "click_code": "k2I3o5xZh",
+          "tracked_go_path": "/go/k2I3o5xZh",
+          "click_count": 1
+        },
+        {
+          "campaign_id": "5325601808419035241",
+          "merchant": "mbbank_cpa_android",
+          "kind": "digital_bank",
+          "title_vi": "Tài khoản số MB Bank — Chuyển khoản QR & Ưu đãi Thẻ/Trả góp",
+          "benefit_vi": "Mở tài khoản ngân hàng số miễn phí chuyển khoản, thuận tiện thanh toán VietQR tại CellphoneS/FPT và xét mở thẻ tín dụng hoàn tiền.",
+          "compliance_note_vi": "Yêu cầu eKYC sinh trắc học & CCCD gắn chip chính chủ theo Quyết định 2345/QĐ-NHNN và Thông tư 17/2024/TT-NHNN.",
+          "est_user_saving_vnd": 50000,
+          "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/5325601808419035241?url=https%3A%2F%2Fmobile.mbbank.com.vn%2Freferral%2Findex.html&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+          "click_code": "eScAWMWLw",
+          "tracked_go_path": "/go/eScAWMWLw",
+          "click_count": 1
+        },
+        {
+          "campaign_id": "5362024590309119355",
+          "merchant": "beapp_ios",
+          "kind": "super_app",
+          "title_vi": "Ứng dụng Be (iOS) — Giao nhận & Thanh toán Ví/Thẻ",
+          "benefit_vi": "Đặt xe, giao hàng nhanh trong ngày và tích hợp ưu đãi thẻ ngân hàng số Cake by VPBank.",
+          "compliance_note_vi": "Áp dụng cho người dùng iOS đăng ký mới và phát sinh chuyến đi/giao dịch thực tế.",
+          "est_user_saving_vnd": 30000,
+          "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/5362024590309119355?url=https%3A%2F%2Fapp.appsflyer.com%2Fid1440565902&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+          "click_code": "SbkBNTtFp",
+          "tracked_go_path": "/go/SbkBNTtFp",
+          "click_count": 0
+        },
+        {
+          "campaign_id": "5361976485182557291",
+          "merchant": "beapp_android",
+          "kind": "super_app",
+          "title_vi": "Ứng dụng Be (Android) — Giao nhận & Thanh toán Ví/Thẻ",
+          "benefit_vi": "Đặt xe, giao hàng nhanh trong ngày và tích hợp ưu đãi thẻ ngân hàng số Cake by VPBank.",
+          "compliance_note_vi": "Áp dụng cho người dùng Android đăng ký mới và phát sinh chuyến đi/giao dịch thực tế.",
+          "est_user_saving_vnd": 30000,
+          "affiliate_url": "https://go.isclix.com/deep_link/5072843838151560533/5361976485182557291?url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dxyz.be.customer&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance",
+          "click_code": "E46ACokzt",
+          "tracked_go_path": "/go/E46ACokzt",
+          "click_count": 0
+        }
+      ]
+    }
+  },
+  "broadcast_preview": {
+    "experiment_group": "exp_opp04_tech_cpa",
+    "deal_count": 5,
+    "voucher_count": 0,
+    "card_png_path": "/home/quangkhanh/Sale_ecomm/exports/phase_b/cards/broadcast_roundup_preview.png",
+    "message_text": "🔥 <b>RADAR KÈO CÔNG NGHỆ KHÔNG TRẦN &amp; ƯU ĐÃI THANH TOÁN</b>\n\n⚡ <b>Deal giảm thật:</b>\n• [CELLPHONES] Loa Bluetooth JBL Go 4 — <b>970.000đ</b> (<a href=\"https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?url=https%3A%2F%2Fcellphones.com.vn%2Floa-bluetooth-jbl-go-4.html&amp;utm_source=dealtruth&amp;utm_medium=broadcast&amp;utm_campaign=exp_opp04_tech_cpa&amp;utm_content=exp_opp04_tech_cpa\">Mua ngay</a>)\n• [CELLPHONES] Máy lọc không khí Xiaomi Air Purifier 4 Compact — <b>1.890.000đ</b> (<a href=\"https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?url=https%3A%2F%2Fcellphones.com.vn%2Fmay-loc-khong-khi-xiaomi-air-purifier-4-compact.html&amp;utm_source=dealtruth&amp;utm_medium=broadcast&amp;utm_campaign=exp_opp04_tech_cpa&amp;utm_content=exp_opp04_tech_cpa\">Mua ngay</a>)",
+    "html_caption": "🔥 <b>RADAR KÈO CÔNG NGHỆ KHÔNG TRẦN &amp; ƯU ĐÃI THANH TOÁN</b>\n\n⚡ <b>Deal giảm thật:</b>\n• [CELLPHONES] Loa Bluetooth JBL Go 4 — <b>970.000đ</b> (<a href=\"https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?url=https%3A%2F%2Fcellphones.com.vn%2Floa-bluetooth-jbl-go-4.html&amp;utm_source=dealtruth&amp;utm_medium=broadcast&amp;utm_campaign=exp_opp04_tech_cpa&amp;utm_content=exp_opp04_tech_cpa\">Mua ngay</a>)\n• [CELLPHONES] Máy lọc không khí Xiaomi Air Purifier 4 Compact — <b>1.890.000đ</b> (<a href=\"https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?url=https%3A%2F%2Fcellphones.com.vn%2Fmay-loc-khong-khi-xiaomi-air-purifier-4-compact.html&amp;utm_source=dealtruth&amp;utm_medium=broadcast&amp;utm_campaign=exp_opp04_tech_cpa&amp;utm_content=exp_opp04_tech_cpa\">Mua ngay</a>)",
+    "inline_buttons": [
+      [
+        {
+          "text": "⚡ Deal CELLPHONES 970.000đ",
+          "url": "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?url=https%3A%2F%2Fcellphones.com.vn%2Floa-bluetooth-jbl-go-4.html&utm_source=dealtruth&utm_medium=broadcast&utm_campaign=exp_opp04_tech_cpa&utm_content=exp_opp04_tech_cpa"
+        },
+        {
+          "text": "⚡ Deal CELLPHONES 1.890.000đ",
+          "url": "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?url=https%3A%2F%2Fcellphones.com.vn%2Fmay-loc-khong-khi-xiaomi-air-purifier-4-compact.html&utm_source=dealtruth&utm_medium=broadcast&utm_campaign=exp_opp04_tech_cpa&utm_content=exp_opp04_tech_cpa"
+        }
+      ],
+      [
+        {
+          "text": "💳 Ví ShopeePay — Ưu đãi thanh toán QR & ",
+          "url": "https://go.isclix.com/deep_link/5072843838151560533/7073874095910363548?url=https%3A%2F%2Fmotaikhoanspp.caiapp.online&utm_source=dealtruth&utm_medium=opp05_calculator&utm_campaign=exp_opp05_finance&utm_content=exp_opp05_finance"
+        }
+      ]
+    ]
+  }
+}

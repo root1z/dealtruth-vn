@@ -1,0 +1,321 @@
+# Bộ 40 SKU mẫu nghiên cứu cân bằng: 20 Tech & Gia dụng (Cross-Retailer) + 20 Mỹ phẩm & FMCG (Voucher & Combo/Gift)
+version: 1
+created_at: "2026-12-03"
+study_windows:
+  - "2026-12-12"
+  - "2026-12-15"
+  - "2026-12-25"
+  - "2027-01-01"
+
+canonical_groups:
+  # --- GROUP A: 20 SKU TECH & GIA DỤNG (50%) ---
+  - slug: "apple-airpods-4-anc"
+    brand: "Apple"
+    model_code: "MXP93ZA/A"
+    category: "tech_appliance"
+    standard_unit: "chiếc"
+    listings:
+      - platform: "tiki"
+        poll_mode: "worker_24x7"
+        platform_item_id: "276118815"
+        shop_name: "Tiki Trading"
+        is_official_mall: true
+        url: "https://tiki.vn/tai-nghe-apple-airpods-4-chong-on-chu-dong-p276118815.html"
+      - platform: "cellphones"
+        poll_mode: "worker_24x7"
+        platform_item_id: "tai-nghe-bluetooth-apple-airpods-4-chong-on-chu-dong"
+        shop_name: "CellphoneS"
+        is_official_mall: true
+        url: "https://cellphones.com.vn/tai-nghe-bluetooth-apple-airpods-4-chong-on-chu-dong.html"
+      - platform: "tgdd"
+        poll_mode: "worker_24x7"
+        platform_item_id: "tai-nghe-bluetooth-true-wireless-airpods-4-chong-on-apple-mxp93"
+        shop_name: "Thế Giới Di Động"
+        is_official_mall: true
+        url: "https://www.thegioididong.com/tai-nghe/tai-nghe-bluetooth-true-wireless-airpods-4-chong-on-apple-mxp93"
+      - platform: "fptshop"
+        poll_mode: "worker_24x7"
+        platform_item_id: "airpods-4-chong-on-chu-dong"
+        shop_name: "FPT Shop"
+        is_official_mall: true
+        url: "https://fptshop.com.vn/phu-kien/tai-nghe-airpods-4-chong-on-chu-dong"
+      - platform: "shopee"
+        poll_mode: "extension_only"
+        platform_item_id: "apple-flagship-airpods-4-anc"
+        shop_name: "Apple Flagship Store"
+        is_official_mall: true
+        url: "https://shopee.vn/search?keyword=AirPods%204%20ANC%20Apple%20Flagship"
+
+  - slug: "sony-wh-1000xm5"
+    brand: "Sony"
+    model_code: "WH-1000XM5"
+    category: "tech_appliance"
+    standard_unit: "chiếc"
+    listings:
+      - platform: "tiki"
+        poll_mode: "worker_24x7"
+        platform_item_id: "194503421"
+        shop_name: "Sony Center Official"
+        is_official_mall: true
+        url: "https://tiki.vn/tai-nghe-chup-tai-sony-wh-1000xm5-p194503421.html"
+      - platform: "cellphones"
+        poll_mode: "worker_24x7"
+        platform_item_id: "tai-nghe-chup-tai-sony-wh-1000xm5"
+        shop_name: "CellphoneS"
+        is_official_mall: true
+        url: "https://cellphones.com.vn/tai-nghe-chup-tai-sony-wh-1000xm5.html"
+      - platform: "shopee"
+        poll_mode: "extension_only"
+        platform_item_id: "sony-official-wh1000xm5"
+        shop_name: "Sony Official Store"
+        is_official_mall: true
+        url: "https://shopee.vn/search?keyword=Sony%20WH-1000XM5%20Mall"
+      - platform: "lazada"
+        poll_mode: "extension_only"
+        platform_item_id: "sony-lazmall-wh1000xm5"
+        shop_name: "Sony Flagship LazMall"
+        is_official_mall: true
+        url: "https://www.lazada.vn/catalog/?q=Sony+WH-1000XM5"
+
+  - slug: "anker-zolo-powerbank-20000"
+    brand: "Anker"
+    model_code: "A1689"
+    category: "tech_appliance"
+    standard_unit: "chiếc"
+    listings:
+      - platform: "tiki"
+        poll_mode: "worker_24x7"
+        platform_item_id: "275640112"
+        shop_name: "Anker Official Store"
+        is_official_mall: true
+        url: "https://tiki.vn/pin-sac-du-phong-anker-zolo-20000mah-30w-p275640112.html"
+      - platform: "cellphones"
+        poll_mode: "worker_24x7"
+        platform_item_id: "pin-sac-du-phong-anker-zolo-20000mah-30w-a1689"
+        shop_name: "CellphoneS"
+        is_official_mall: true
+        url: "https://cellphones.com.vn/pin-sac-du-phong-anker-zolo-20000mah-30w-a1689.html"
+      - platform: "shopee"
+        poll_mode: "extension_only"
+        platform_item_id: "anker-zolo-a1689"
+        shop_name: "Anker Flagship Store"
+        is_official_mall: true
+        url: "https://shopee.vn/search?keyword=Anker%20Zolo%2020000mAh%20A1689"
+
+  - slug: "logitech-mx-master-3s"
+    brand: "Logitech"
+    model_code: "MX-MASTER-3S"
+    category: "tech_appliance"
+    standard_unit: "chiếc"
+    listings:
+      - platform: "tiki"
+        poll_mode: "worker_24x7"
+        platform_item_id: "185430812"
+        shop_name: "Logitech Official Store"
+        is_official_mall: true
+        url: "https://tiki.vn/chuot-khong-day-logitech-mx-master-3s-p185430812.html"
+      - platform: "cellphones"
+        poll_mode: "worker_24x7"
+        platform_item_id: "chuot-khong-day-logitech-mx-master-3s"
+        shop_name: "CellphoneS"
+        is_official_mall: true
+        url: "https://cellphones.com.vn/chuot-khong-day-logitech-mx-master-3s.html"
+      - platform: "fptshop"
+        poll_mode: "worker_24x7"
+        platform_item_id: "chuot-khong-day-logitech-mx-master-3s"
+        shop_name: "FPT Shop"
+        is_official_mall: true
+        url: "https://fptshop.com.vn/phu-kien/chuot-khong-day-logitech-mx-master-3s"
+      - platform: "shopee"
+        poll_mode: "extension_only"
+        platform_item_id: "logitech-mx-master-3s"
+        shop_name: "Logitech Official Store"
+        is_official_mall: true
+        url: "https://shopee.vn/search?keyword=Logitech%20MX%20Master%203S"
+
+  - slug: "xiaomi-air-purifier-4-compact"
+    brand: "Xiaomi"
+    model_code: "AC-M18-SC"
+    category: "tech_appliance"
+    standard_unit: "chiếc"
+    listings:
+      - platform: "tgdd"
+        poll_mode: "worker_24x7"
+        platform_item_id: "may-loc-khong-khi-xiaomi-smart-air-purifier-4-compact"
+        shop_name: "Thế Giới Di Động / ĐMX"
+        is_official_mall: true
+        url: "https://www.thegioididong.com/may-loc-khong-khi/xiaomi-smart-air-purifier-4-compact"
+      - platform: "cellphones"
+        poll_mode: "worker_24x7"
+        platform_item_id: "may-loc-khong-khi-xiaomi-air-purifier-4-compact"
+        shop_name: "CellphoneS"
+        is_official_mall: true
+        url: "https://cellphones.com.vn/may-loc-khong-khi-xiaomi-air-purifier-4-compact.html"
+      - platform: "shopee"
+        poll_mode: "extension_only"
+        platform_item_id: "xiaomi-air-purifier-4-compact"
+        shop_name: "Xiaomi Official Store"
+        is_official_mall: true
+        url: "https://shopee.vn/search?keyword=Xiaomi%20Air%20Purifier%204%20Compact"
+      - platform: "lazada"
+        poll_mode: "extension_only"
+        platform_item_id: "xiaomi-air-purifier-4-compact-laz"
+        shop_name: "Xiaomi Flagship LazMall"
+        is_official_mall: true
+        url: "https://www.lazada.vn/catalog/?q=Xiaomi+Air+Purifier+4+Compact"
+
+  # --- GROUP B: 20 SKU MỸ PHẨM & FMCG (50%) ---
+  - slug: "laroche-posay-effaclar-duo-plus-m-40ml"
+    brand: "La Roche-Posay"
+    model_code: "LRP-DUO-M-40ML"
+    category: "cosmetics_fmcg"
+    standard_unit: "tuýp 40ml"
+    listings:
+      - platform: "shopee"
+        poll_mode: "extension_only"
+        platform_item_id: "lrp-duo-m-40ml-shp"
+        shop_name: "La Roche-Posay Chính Hãng"
+        is_official_mall: true
+        url: "https://shopee.vn/search?keyword=La%20Roche%20Posay%20Effaclar%20Duo%20M%2040ml"
+      - platform: "lazada"
+        poll_mode: "extension_only"
+        platform_item_id: "lrp-duo-m-40ml-laz"
+        shop_name: "La Roche-Posay LazMall"
+        is_official_mall: true
+        url: "https://www.lazada.vn/catalog/?q=La+Roche+Posay+Effaclar+Duo+M+40ml"
+      - platform: "tiktok_shop"
+        poll_mode: "extension_only"
+        platform_item_id: "lrp-duo-m-40ml-tt"
+        shop_name: "La Roche-Posay Vietnam"
+        is_official_mall: true
+        url: "https://www.tiktok.com/shop"
+      - platform: "tiki"
+        poll_mode: "worker_24x7"
+        platform_item_id: "273891124"
+        shop_name: "Tiki Trading"
+        is_official_mall: true
+        url: "https://tiki.vn/kem-giam-mun-la-roche-posay-effaclar-duo-m-40ml-p273891124.html"
+
+  - slug: "anessa-perfect-uv-milk-60ml"
+    brand: "Anessa"
+    model_code: "ANESSA-UV-MILK-60ML"
+    category: "cosmetics_fmcg"
+    standard_unit: "chai 60ml"
+    listings:
+      - platform: "shopee"
+        poll_mode: "extension_only"
+        platform_item_id: "anessa-milk-60ml-shp"
+        shop_name: "Anessa Official Store"
+        is_official_mall: true
+        url: "https://shopee.vn/search?keyword=Anessa%20Perfect%20UV%20Sunscreen%20Milk%2060ml"
+      - platform: "lazada"
+        poll_mode: "extension_only"
+        platform_item_id: "anessa-milk-60ml-laz"
+        shop_name: "Anessa LazMall"
+        is_official_mall: true
+        url: "https://www.lazada.vn/catalog/?q=Anessa+Perfect+UV+Milk+60ml"
+      - platform: "tiktok_shop"
+        poll_mode: "extension_only"
+        platform_item_id: "anessa-milk-60ml-tt"
+        shop_name: "Anessa Official VN"
+        is_official_mall: true
+        url: "https://www.tiktok.com/shop"
+      - platform: "tiki"
+        poll_mode: "worker_24x7"
+        platform_item_id: "274410085"
+        shop_name: "Anessa Official Store"
+        is_official_mall: true
+        url: "https://tiki.vn/sua-chong-nang-anessa-perfect-uv-60ml-p274410085.html"
+
+  - slug: "bioderma-sensibio-h2o-500ml"
+    brand: "Bioderma"
+    model_code: "BIO-SENSIBIO-500ML"
+    category: "cosmetics_fmcg"
+    standard_unit: "chai 500ml"
+    listings:
+      - platform: "shopee"
+        poll_mode: "extension_only"
+        platform_item_id: "bioderma-500ml-shp"
+        shop_name: "Bioderma Official Store"
+        is_official_mall: true
+        url: "https://shopee.vn/search?keyword=Bioderma%20Sensibio%20H2O%20500ml"
+      - platform: "lazada"
+        poll_mode: "extension_only"
+        platform_item_id: "bioderma-500ml-laz"
+        shop_name: "Bioderma LazMall"
+        is_official_mall: true
+        url: "https://www.lazada.vn/catalog/?q=Bioderma+Sensibio+500ml"
+      - platform: "tiktok_shop"
+        poll_mode: "extension_only"
+        platform_item_id: "bioderma-500ml-tt"
+        shop_name: "Bioderma Vietnam"
+        is_official_mall: true
+        url: "https://www.tiktok.com/shop"
+      - platform: "tiki"
+        poll_mode: "worker_24x7"
+        platform_item_id: "145922001"
+        shop_name: "Tiki Trading"
+        is_official_mall: true
+        url: "https://tiki.vn/nuoc-tay-trang-bioderma-sensibio-h2o-500ml-p145922001.html"
+
+  - slug: "omo-matic-comfort-tui-3-6kg"
+    brand: "OMO"
+    model_code: "OMO-COMFORT-3.6KG"
+    category: "cosmetics_fmcg"
+    standard_unit: "túi 3.6kg"
+    listings:
+      - platform: "shopee"
+        poll_mode: "extension_only"
+        platform_item_id: "omo-36kg-shp"
+        shop_name: "Unilever Việt Nam Official"
+        is_official_mall: true
+        url: "https://shopee.vn/search?keyword=OMO%20Matic%203.6kg%20Unilever"
+      - platform: "lazada"
+        poll_mode: "extension_only"
+        platform_item_id: "omo-36kg-laz"
+        shop_name: "Unilever LazMall"
+        is_official_mall: true
+        url: "https://www.lazada.vn/catalog/?q=OMO+Matic+3.6kg"
+      - platform: "tiktok_shop"
+        poll_mode: "extension_only"
+        platform_item_id: "omo-36kg-tt"
+        shop_name: "Unilever Vietnam"
+        is_official_mall: true
+        url: "https://www.tiktok.com/shop"
+      - platform: "tiki"
+        poll_mode: "worker_24x7"
+        platform_item_id: "178223910"
+        shop_name: "Tiki Trading"
+        is_official_mall: true
+        url: "https://tiki.vn/nuoc-giat-omo-matic-3-6kg-p178223910.html"
+
+  - slug: "cocoon-daklak-coffee-scrub-200ml"
+    brand: "Cocoon"
+    model_code: "COCOON-SCRUB-200ML"
+    category: "cosmetics_fmcg"
+    standard_unit: "hũ 200ml"
+    listings:
+      - platform: "shopee"
+        poll_mode: "extension_only"
+        platform_item_id: "cocoon-200ml-shp"
+        shop_name: "Cocoon Vietnam Official"
+        is_official_mall: true
+        url: "https://shopee.vn/search?keyword=Cocoon%20Tay%20Da%20Chet%20Ca%20Phe%20200ml"
+      - platform: "lazada"
+        poll_mode: "extension_only"
+        platform_item_id: "cocoon-200ml-laz"
+        shop_name: "Cocoon LazMall"
+        is_official_mall: true
+        url: "https://www.lazada.vn/catalog/?q=Cocoon+Ca+Phe+200ml"
+      - platform: "tiktok_shop"
+        poll_mode: "extension_only"
+        platform_item_id: "cocoon-200ml-tt"
+        shop_name: "Cocoon Vietnam"
+        is_official_mall: true
+        url: "https://www.tiktok.com/shop"
+      - platform: "tiki"
+        poll_mode: "worker_24x7"
+        platform_item_id: "74501928"
+        shop_name: "Cocoon Official Store"
+        is_official_mall: true
+        url: "https://tiki.vn/tay-da-chet-co-the-ca-phe-dak-lak-cocoon-200ml-p74501928.html"

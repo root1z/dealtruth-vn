@@ -1,0 +1,743 @@
+<!DOCTYPE html><html class="light" lang="vi"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DealTruth VN - Kiểm tra giá thật, tránh sale ảo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&amp;family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="e800f8a023baab1d===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#12b3a4',
+        'on-primary': '#373737',
+        'primary-hover': '#0fa193',
+        'secondary': '#ff5b57',
+        'on-secondary': '#2D2D2D',
+        'secondary-hover': '#e84c48',
+        'mustard': '#ffc531',
+        'violet': '#6b5be6',
+        'sky': '#3aa0ff',
+        'accent': '#ffc531',
+        'neutral': '#f5efe2',
+        'background': '#f5efe2',
+        'on-background': '#17140d',
+        'surface': '#ffffff',
+        'on-surface': '#17140d',
+        'on-surface-variant': '#453f35',
+        'surface-dim': '#ebe3d3',
+        'surface-container-lowest': '#ffffff',
+        'surface-container-low': '#faf6ed',
+        'surface-container': '#f5efe2',
+        'surface-container-high': '#ebe3d3',
+        'text-primary': '#17140d',
+        'text-secondary': '#453f35',
+        'text-muted': '#5c5549',
+        'border': '#17140d',
+        'outline': '#17140d',
+        'outline-variant': '#17140d',
+        'border-subtle': '#17140d',
+        'error': '#ff5b57',
+        'on-error': '#17140d',
+        'error-container': '#ffe4e3',
+        'on-error-container': '#7a1210',
+        'success': '#096B62',
+        'success-container': '#dff7f4',
+        'success-border': '#17140d',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '14px',
+        'md': '14px',
+        'lg': '22px',
+        'xl': '22px',
+        'full': '9999px',
+      },
+      spacing: {
+        'unit': '8px',
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Bricolage Grotesque"', 'sans-serif'],
+        'headline': ['"Bricolage Grotesque"', 'sans-serif'],
+        'title': ['"Bricolage Grotesque"', 'sans-serif'],
+        'body': ['"DM Sans"', 'sans-serif'],
+        'label': ['"DM Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['76px', { lineHeight: '0.98', fontWeight: '800' }],
+        'display-lg-mobile': ['48px', { lineHeight: '1.02', fontWeight: '800' }],
+        'headline-lg': ['46px', { lineHeight: '1.08', fontWeight: '800' }],
+        'headline-md': ['28px', { lineHeight: '1.15', fontWeight: '800' }],
+        'headline-sm': ['22px', { lineHeight: '1.2', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '1.25', fontWeight: '700' }],
+        'body-md': ['16px', { lineHeight: '1.5', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '1.5', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '1.4', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'fast': '150ms',
+        'standard': '250ms',
+      },
+      transitionTimingFunction: {
+        'fast': 'ease-out',
+        'standard': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <style>
+    html, body {
+      font-family: 'DM Sans', sans-serif;
+      background-color: #f5efe2;
+      color: #17140d;
+      overflow-x: hidden;
+    }
+    .font-display, .font-headline {
+      font-family: 'Bricolage Grotesque', sans-serif;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .memphis-shadow-lg {
+      box-shadow: 8px 8px 0 #17140d;
+    }
+    .memphis-shadow-sm {
+      box-shadow: 5px 5px 0 #17140d;
+    }
+    .memphis-btn {
+      border: 3px solid #17140d;
+      box-shadow: 8px 8px 0 #17140d;
+      transition: transform 150ms ease-out, box-shadow 150ms ease-out;
+    }
+    .memphis-btn:hover {
+      transform: translate(2px, 2px);
+      box-shadow: 3px 3px 0 #17140d;
+    }
+    .memphis-btn-sm {
+      border: 3px solid #17140d;
+      box-shadow: 5px 5px 0 #17140d;
+      transition: transform 150ms ease-out, box-shadow 150ms ease-out;
+    }
+    .memphis-btn-sm:hover {
+      transform: translate(2px, 2px);
+      box-shadow: 3px 3px 0 #17140d;
+    }
+    .marker-mustard {
+      position: relative;
+      display: inline-block;
+      z-index: 1;
+    }
+    .marker-mustard::before {
+      content: '';
+      position: absolute;
+      left: -6px;
+      right: -6px;
+      bottom: 6px;
+      height: 26px;
+      background-color: #ffc531;
+      z-index: -1;
+      transform: rotate(-1.5deg);
+    }
+    .marker-teal {
+      position: relative;
+      display: inline-block;
+      z-index: 1;
+    }
+    .marker-teal::before {
+      content: '';
+      position: absolute;
+      left: -6px;
+      right: -6px;
+      bottom: 6px;
+      height: 26px;
+      background-color: #12b3a4;
+      z-index: -1;
+      transform: rotate(1.2deg);
+    }
+    @keyframes memphis-drift {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-14px) rotate(8deg); }
+    }
+    @keyframes memphis-spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes memphis-bob {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-12px); }
+    }
+    @keyframes memphis-sway {
+      0%, 100% { transform: rotate(-6deg); }
+      50% { transform: rotate(6deg); }
+    }
+    .anim-drift { animation: memphis-drift 9s ease-in-out infinite; }
+    .anim-spin { animation: memphis-spin 26s linear infinite; }
+    .anim-bob { animation: memphis-bob 6s ease-in-out infinite; }
+    .anim-sway { animation: memphis-sway 7s ease-in-out infinite; transform-origin: top center; }
+  </style>
+</head>
+<body class="bg-background text-text-primary antialiased relative">
+
+  <!-- ANIMATED MEMPHIS CONFETTI BACKGROUND (9 CSS-animated inline SVGs, NO JS) -->
+  <div aria-hidden="true" class="pointer-events-none fixed inset-0 overflow-hidden z-0">
+    <!-- 1. Coral Triangle (top-left) -->
+    <svg class="anim-drift absolute top-24 left-8 w-14 h-14" viewBox="0 0 64 64" fill="none">
+      <polygon points="32,8 58,54 6,54" fill="#ff5b57" stroke="#17140d" stroke-width="4" stroke-linejoin="round"></polygon>
+    </svg>
+    <!-- 2. Teal Quarter-Arc (top-center) -->
+    <svg class="anim-bob absolute top-28 left-[46%] w-16 h-16" viewBox="0 0 64 64" fill="none">
+      <path d="M10 54 A44 44 0 0 1 54 10 L54 54 Z" fill="#12b3a4" stroke="#17140d" stroke-width="4" stroke-linejoin="round"></path>
+    </svg>
+    <!-- 3. Mustard Dotted Circle (top-right) -->
+    <svg class="anim-spin absolute top-20 right-12 w-20 h-20" viewBox="0 0 80 80" fill="none">
+      <circle cx="40" cy="40" r="24" fill="#ffc531" stroke="#17140d" stroke-width="4"></circle>
+      <circle cx="40" cy="40" r="34" stroke="#17140d" stroke-width="3.5" stroke-dasharray="4 8" stroke-linecap="round"></circle>
+    </svg>
+    <!-- 4. Violet Spinning Plus-Sign (open space between columns) -->
+    <svg class="anim-spin absolute top-[650px] left-[46%] w-12 h-12" viewBox="0 0 48 48" fill="none">
+      <path d="M18 6H30V18H42V30H30V42H18V30H6V18H18V6Z" fill="#6b5be6" stroke="#17140d" stroke-width="3.5" stroke-linejoin="round"></path>
+    </svg>
+    <!-- 5. Black Squiggle 'Bacteria' Line (hero center-bottom) -->
+    <svg class="anim-sway absolute top-[540px] left-[43%] w-24 h-12" viewBox="0 0 100 44" fill="none">
+      <path d="M6 22 C16 6, 28 38, 38 22 C48 6, 60 38, 70 22 C80 6, 90 34, 96 20" stroke="#17140d" stroke-width="5" stroke-linecap="round" fill="none"></path>
+    </svg>
+    <!-- 6. Mustard Half-Circle (right-mid) -->
+    <svg class="anim-drift absolute top-[490px] right-10 w-16 h-12" viewBox="0 0 72 44" fill="none">
+      <path d="M6 38 A30 30 0 0 1 66 38 Z" fill="#ffc531" stroke="#17140d" stroke-width="4" stroke-linejoin="round"></path>
+    </svg>
+    <!-- 7. Small Solid Teal Dot (hero bottom-left) -->
+    <svg class="anim-bob absolute top-[620px] left-[18%] w-7 h-7" viewBox="0 0 32 32" fill="none">
+      <circle cx="16" cy="16" r="11" fill="#12b3a4" stroke="#17140d" stroke-width="3.5"></circle>
+    </svg>
+    <!-- 8. Sky-Blue Zigzag (mid-right) -->
+    <svg class="anim-bob absolute top-[320px] right-6 w-20 h-10" viewBox="0 0 88 36" fill="none">
+      <polyline points="6,28 22,8 38,28 54,8 70,28 82,12" stroke="#3aa0ff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"></polyline>
+      <polyline points="6,28 22,8 38,28 54,8 70,28 82,12" stroke="#17140d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></polyline>
+    </svg>
+    <!-- 9. Coral Striped Circle (lower-left) -->
+    <svg class="anim-spin absolute top-[980px] left-10 w-16 h-16" viewBox="0 0 64 64" fill="none">
+      <circle cx="32" cy="32" r="26" fill="#ff5b57" stroke="#17140d" stroke-width="4"></circle>
+      <line x1="14" y1="22" x2="50" y2="22" stroke="#17140d" stroke-width="3"></line>
+      <line x1="10" y1="32" x2="54" y2="32" stroke="#17140d" stroke-width="3"></line>
+      <line x1="14" y1="42" x2="50" y2="42" stroke="#17140d" stroke-width="3"></line>
+    </svg>
+  </div>
+
+  <!-- 1. MINIMAL TOP NAV ON CREAM -->
+  <header class="relative z-20 max-w-[1360px] mx-auto px-6 lg:px-10 pt-6 pb-4 flex items-center justify-between gap-6">
+    <!-- Left: 42px Mustard Logo Tile + Wordmark -->
+    <a href="#" class="flex items-center gap-3 shrink-0">
+      <div class="w-[42px] h-[42px] rounded-[12px] bg-mustard border-[3px] border-border memphis-shadow-sm flex items-center justify-center">
+        <svg class="w-6 h-6" viewBox="0 0 28 28" fill="none">
+          <path d="M4 16 C8 6, 13 22, 17 12 C20 5, 23 18, 25 13" stroke="#17140d" stroke-width="3.2" stroke-linecap="round"></path>
+        </svg>
+      </div>
+      <span class="font-display text-[26px] font-extrabold tracking-tight text-text-primary">DealTruth VN</span>
+    </a>
+
+    <!-- Center: Four DM Sans 500 Links -->
+    <nav class="hidden md:flex items-center gap-8 text-[15px] font-medium text-text-primary">
+      <a href="#catalog" class="hover:text-secondary transition-colors">Bảng giá (53)</a>
+      <a href="#" class="hover:text-secondary transition-colors">So sánh đa sàn</a>
+      <a href="#" class="hover:text-secondary transition-colors">Kho mã giảm</a>
+      <a href="#" class="hover:text-secondary transition-colors">Phương pháp</a>
+    </nav>
+
+    <!-- Right: Teal Pill CTA -->
+    <a href="#catalog" class="memphis-btn-sm bg-primary text-on-primary font-bold text-[14px] px-5 py-2.5 rounded-[14px] shrink-0">
+      Kiểm tra ngay
+    </a>
+  </header>
+
+  <!-- 2. ASYMMETRIC HERO (1.05fr Copy / 0.95fr Tilted Product Card) -->
+  <section class="relative z-10 max-w-[1360px] mx-auto px-6 lg:px-10 pt-10 pb-20">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+      <!-- Left Column (~1.05fr) -->
+      <div class="lg:col-span-6 space-y-7">
+        <!-- Violet Eyebrow Pill -->
+        <div class="inline-flex items-center gap-2.5 bg-violet text-white text-[13px] font-bold uppercase tracking-wider px-4 py-2 rounded-full border-[3px] border-border memphis-shadow-sm">
+          <span class="w-2.5 h-2.5 rounded-full bg-mustard border-2 border-border"></span>
+          <span>MỚI - Đối chiếu giá thực 30-90 ngày</span>
+        </div>
+
+        <!-- Huge Bricolage Grotesque 800 Headline at 76px -->
+        <h1 class="font-display text-[48px] lg:text-[72px] font-extrabold text-text-primary leading-[0.98] tracking-[-0.03em]">
+          Kiểm tra <span class="marker-mustard">giá thật</span> trước khi <span class="marker-teal">chốt đơn.</span>
+        </h1>
+
+        <!-- ~19px DM Sans Lead Paragraph -->
+        <p class="text-[19px] leading-relaxed text-text-secondary max-w-xl">
+          Đối chiếu giá bán công khai với lịch sử 30-90 ngày tại CellphoneS, Tiki, FPT Shop và Thế Giới Di Động. Bóc tách sale ảo trong 1 giây.
+        </p>
+
+        <!-- Dual CTA Row -->
+        <div class="flex flex-wrap items-center gap-5 pt-1">
+          <a href="#catalog" class="memphis-btn bg-secondary text-on-secondary font-bold text-[16px] px-7 py-4 rounded-[14px] inline-flex items-center gap-2">
+            <span>Xem giá thực hôm nay</span>
+            <span aria-hidden="true">-&gt;</span>
+          </a>
+          <a href="#" class="memphis-btn bg-surface text-text-primary font-bold text-[16px] px-7 py-4 rounded-[14px] inline-flex items-center gap-2">
+            <span>Dán link kiểm tra</span>
+          </a>
+        </div>
+
+        <!-- Trust Row: 4 Overlapping Circular Avatars + 2-Line Proof -->
+        <div class="flex items-center gap-4 pt-3">
+          <div class="flex -space-x-3 shrink-0">
+            <div class="w-10 h-10 rounded-full bg-secondary text-on-secondary border-[3px] border-border flex items-center justify-center font-display font-bold text-[14px]">C</div>
+            <div class="w-10 h-10 rounded-full bg-primary text-on-primary border-[3px] border-border flex items-center justify-center font-display font-bold text-[14px]">T</div>
+            <div class="w-10 h-10 rounded-full bg-violet text-white border-[3px] border-border flex items-center justify-center font-display font-bold text-[14px]">F</div>
+            <div class="w-10 h-10 rounded-full bg-mustard text-text-primary border-[3px] border-border flex items-center justify-center font-display font-bold text-[14px]">S</div>
+          </div>
+          <p class="text-[14px] font-medium text-text-secondary leading-snug">
+            <strong class="text-text-primary font-bold">12.000+ người mua thông thái</strong> kiểm tra giá mỗi tuần.<br>
+            Dữ liệu công khai, không tăng giá người mua.
+          </p>
+        </div>
+      </div>
+
+      <!-- Right Column (~0.95fr): TILTED (-2deg) PRODUCT DASHBOARD MOCKUP -->
+      <div class="lg:col-span-6 lg:pl-6">
+        <div class="bg-surface border-[3px] border-border rounded-[22px] memphis-shadow-lg overflow-hidden transform -rotate-2">
+          <!-- Browser Chrome Top Bar -->
+          <div class="bg-background border-b-[3px] border-border px-5 py-3.5 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-2">
+              <span class="w-3.5 h-3.5 rounded-full bg-secondary border-2 border-border"></span>
+              <span class="w-3.5 h-3.5 rounded-full bg-mustard border-2 border-border"></span>
+              <span class="w-3.5 h-3.5 rounded-full bg-primary border-2 border-border"></span>
+            </div>
+            <div class="text-[13px] font-bold text-text-primary truncate">
+              Tuần này - MacBook Air M3 13&#34;
+            </div>
+            <div class="w-10"></div>
+          </div>
+
+          <!-- Mockup Body -->
+          <div class="p-6 space-y-5">
+            <!-- Header Row -->
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <h2 class="font-display text-[22px] font-extrabold text-text-primary leading-tight">Biến động giá 90 ngày</h2>
+                <p class="text-[13px] font-medium text-text-secondary mt-0.5">CellphoneS: 18.990.000đ (TB 21,1tr)</p>
+              </div>
+              <span class="px-3.5 py-1 rounded-full bg-primary text-on-primary border-[2.5px] border-border font-display font-extrabold text-[13px] tabular-nums shrink-0">
+                -32% đáy
+              </span>
+            </div>
+
+            <!-- 6-Bar Memphis Outlined Chart -->
+            <div class="bg-background border-[2.5px] border-border rounded-[14px] p-4">
+              <div class="h-[138px] flex items-end justify-between gap-3 pt-2">
+                <div class="flex-1 h-[96%] bg-mustard border-[2.5px] border-border rounded-t-[8px]"></div>
+                <div class="flex-1 h-[82%] bg-secondary border-[2.5px] border-border rounded-t-[8px]"></div>
+                <div class="flex-1 h-[74%] bg-violet border-[2.5px] border-border rounded-t-[8px]"></div>
+                <div class="flex-1 h-[62%] bg-sky border-[2.5px] border-border rounded-t-[8px]"></div>
+                <div class="flex-1 h-[54%] bg-secondary border-[2.5px] border-border rounded-t-[8px]"></div>
+                <div class="flex-1 h-[42%] bg-primary border-[2.5px] border-border rounded-t-[8px]"></div>
+              </div>
+              <div class="flex justify-between text-[11px] font-bold text-text-secondary mt-2 tabular-nums">
+                <span>T9</span>
+                <span>T10</span>
+                <span>T11</span>
+                <span>24/11</span>
+                <span>01/12</span>
+                <span class="text-text-primary">Hôm nay</span>
+              </div>
+            </div>
+
+            <!-- 3-Item Outlined Checklist -->
+            <div class="space-y-2.5">
+              <div class="flex items-center gap-3 bg-surface border-[2.5px] border-border rounded-[12px] px-4 py-2.5">
+                <div class="w-5 h-5 rounded-[6px] bg-primary border-2 border-border flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-white text-[14px] font-bold">check</span>
+                </div>
+                <span class="text-[14px] font-bold text-text-primary">Không nâng giá niêm yết trước sale</span>
+              </div>
+              <div class="flex items-center gap-3 bg-surface border-[2.5px] border-border rounded-[12px] px-4 py-2.5">
+                <div class="w-5 h-5 rounded-[6px] bg-primary border-2 border-border flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-white text-[14px] font-bold">check</span>
+                </div>
+                <span class="text-[14px] font-bold text-text-primary">Đang chạm đáy thấp nhất 90 ngày</span>
+              </div>
+              <div class="flex items-center gap-3 bg-surface border-[2.5px] border-border rounded-[12px] px-4 py-2.5">
+                <div class="w-5 h-5 rounded-[6px] bg-surface border-2 border-border shrink-0"></div>
+                <span class="text-[14px] font-medium text-text-secondary">Đặt cảnh báo nếu giảm dưới 18,5tr</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. FULL-BLEED BLACK LOGO STRIP -->
+  <section class="relative z-10 w-full bg-text-primary border-t-[3px] border-b-[3px] border-border py-7">
+    <div class="max-w-[1360px] mx-auto px-6 lg:px-10 flex flex-col lg:flex-row items-center justify-between gap-6">
+      <span class="text-[13px] font-bold uppercase tracking-[0.14em] text-mustard shrink-0">
+        ĐỐI CHIẾU GIÁ CÔNG KHAI TẠI
+      </span>
+      <div class="flex flex-wrap items-center justify-center gap-8 lg:gap-12 font-display text-[22px] font-bold text-background/85">
+        <span>CellphoneS</span>
+        <span>Tiki Trading</span>
+        <span>FPT Shop</span>
+        <span>Shopee Mall</span>
+        <span>Thế Giới Di Động</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. CATALOG / BẢNG GIÁ THỰC HÔM NAY (Memphis Outlined Cards) -->
+  <section id="catalog" class="relative z-10 max-w-[1360px] mx-auto px-6 lg:px-10 py-20 space-y-12">
+    <!-- Centered Section Heading -->
+    <div class="text-center max-w-3xl mx-auto space-y-4">
+      <div class="inline-flex items-center gap-2 bg-violet text-white text-[12px] font-bold uppercase tracking-wider px-4 py-1.5 rounded-full border-[3px] border-border memphis-shadow-sm">
+        BẢNG GIÁ THỰC HÔM NAY
+      </div>
+      <h2 class="font-display text-[34px] lg:text-[46px] font-extrabold text-text-primary leading-[1.08] tracking-tight">
+        Bóc tách sale ảo trong 1 giây.<br>
+        Chỉ giữ lại kèo giảm thật.
+      </h2>
+
+      <!-- Interactive Filter Pills -->
+      <div class="flex flex-wrap items-center justify-center gap-3 pt-3">
+        <button type="button" data-filter="all" class="filter-pill memphis-btn-sm bg-text-primary text-background text-[13px] font-bold px-4 py-2 rounded-full">
+          Tất cả (53)
+        </button>
+        <button type="button" data-filter="real" class="filter-pill memphis-btn-sm bg-surface text-text-primary text-[13px] font-bold px-4 py-2 rounded-full">
+          Chỉ kèo giảm thật
+        </button>
+        <button type="button" data-filter="trap" class="filter-pill memphis-btn-sm bg-surface text-text-primary text-[13px] font-bold px-4 py-2 rounded-full">
+          Cảnh báo sale ảo
+        </button>
+        <button type="button" data-filter="watch" class="filter-pill memphis-btn-sm bg-surface text-text-primary text-[13px] font-bold px-4 py-2 rounded-full">
+          Mới theo dõi
+        </button>
+      </div>
+    </div>
+
+    <!-- 3-Column Memphis Outlined Card Grid (All 9 DealTruth VN Products) -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+      <!-- Card 1: JBL Go 4 -->
+      <article data-kind="watch" class="deal-card relative overflow-hidden bg-surface border-[3px] border-border rounded-[22px] memphis-shadow-lg p-6 flex flex-col justify-between gap-5">
+        <div class="space-y-4 relative z-10">
+          <div class="flex items-center justify-between gap-2">
+            <div class="w-[56px] h-[56px] rounded-[14px] bg-sky border-[3px] border-border memphis-shadow-sm flex items-center justify-center text-text-primary">
+              <span class="material-symbols-outlined text-[26px]">speaker</span>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-mustard text-text-primary border-2 border-border text-[11px] font-bold">
+              Mới theo dõi (1/7 ngày)
+            </span>
+          </div>
+          <div>
+            <div class="text-[12px] font-bold text-text-secondary">CellphoneS • Âm thanh</div>
+            <h3 class="font-display text-[20px] font-bold text-text-primary leading-snug mt-1">Loa Bluetooth JBL Go 4</h3>
+          </div>
+          <div class="flex items-baseline gap-2.5">
+            <span class="font-display text-[26px] font-extrabold text-text-primary tabular-nums">970.000đ</span>
+            <span class="text-[14px] text-text-muted line-through tabular-nums">1.070.000đ</span>
+            <span class="px-2 py-0.5 rounded-[6px] bg-primary text-on-primary border-2 border-border text-[11px] font-bold tabular-nums">-9%</span>
+          </div>
+          <p class="text-[14px] text-text-secondary leading-relaxed">
+            Chưa đủ 7 ngày để chốt đáy 90 ngày; hiện thấp hơn niêm yết hãng -9%.
+          </p>
+        </div>
+        <div class="relative z-10 pt-3 border-t-2 border-border flex items-center justify-between text-[13px] font-bold">
+          <span class="text-text-muted">4 giờ trước</span>
+          <a href="#" class="text-text-primary hover:text-secondary">Xem chi tiết -&gt;</a>
+        </div>
+        <div aria-hidden="true" class="absolute -bottom-10 -right-10 w-32 h-32 rounded-full bg-sky/20 pointer-events-none"></div>
+      </article>
+
+      <!-- Card 2: Xiaomi Air Purifier 4 Compact -->
+      <article data-kind="watch" class="deal-card relative overflow-hidden bg-surface border-[3px] border-border rounded-[22px] memphis-shadow-lg p-6 flex flex-col justify-between gap-5">
+        <div class="space-y-4 relative z-10">
+          <div class="flex items-center justify-between gap-2">
+            <div class="w-[56px] h-[56px] rounded-[14px] bg-violet border-[3px] border-border memphis-shadow-sm flex items-center justify-center text-white">
+              <span class="material-symbols-outlined text-[26px]">air_purifier_gen</span>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-background text-text-primary border-2 border-border text-[11px] font-bold">
+              Giá bình ổn
+            </span>
+          </div>
+          <div>
+            <div class="text-[12px] font-bold text-text-secondary">CellphoneS • Gia dụng</div>
+            <h3 class="font-display text-[20px] font-bold text-text-primary leading-snug mt-1">Máy lọc không khí Xiaomi Air Purifier 4 Compact</h3>
+          </div>
+          <div class="flex items-baseline gap-2.5">
+            <span class="font-display text-[26px] font-extrabold text-text-primary tabular-nums">1.890.000đ</span>
+            <span class="text-[14px] text-text-muted line-through tabular-nums">2.590.000đ</span>
+          </div>
+          <p class="text-[14px] text-text-secondary leading-relaxed">
+            Đáy 1,8tr • Trung bình 90 ngày 1,9tr. Mức giá ổn định.
+          </p>
+        </div>
+        <div class="relative z-10 pt-3 border-t-2 border-border flex items-center justify-between text-[13px] font-bold">
+          <span class="text-text-muted">4 giờ trước</span>
+          <a href="#" class="text-text-primary hover:text-secondary">Xem biểu đồ -&gt;</a>
+        </div>
+        <div aria-hidden="true" class="absolute -bottom-10 -right-10 w-32 h-32 rounded-full bg-violet/20 pointer-events-none"></div>
+      </article>
+
+      <!-- Card 3: Logitech MX Master 3S -->
+      <article data-kind="real" class="deal-card relative overflow-hidden bg-surface border-[3px] border-border rounded-[22px] memphis-shadow-lg p-6 flex flex-col justify-between gap-5">
+        <div class="space-y-4 relative z-10">
+          <div class="flex items-center justify-between gap-2">
+            <div class="w-[56px] h-[56px] rounded-[14px] bg-primary border-[3px] border-border memphis-shadow-sm flex items-center justify-center text-on-primary">
+              <span class="material-symbols-outlined text-[26px]">mouse</span>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-primary text-on-primary border-2 border-border text-[11px] font-bold">
+              Giá hời thật • Đáy 90 ngày
+            </span>
+          </div>
+          <div>
+            <div class="text-[12px] font-bold text-text-secondary">CellphoneS • Phụ kiện</div>
+            <h3 class="font-display text-[20px] font-bold text-text-primary leading-snug mt-1">Chuột không dây Logitech MX Master 3S</h3>
+          </div>
+          <div class="flex items-baseline gap-2.5">
+            <span class="font-display text-[26px] font-extrabold text-success tabular-nums">2.190.000đ</span>
+            <span class="text-[14px] text-text-muted line-through tabular-nums">2.990.000đ</span>
+            <span class="px-2 py-0.5 rounded-[6px] bg-primary text-on-primary border-2 border-border text-[11px] font-bold tabular-nums">-27%</span>
+          </div>
+          <p class="text-[14px] text-text-secondary leading-relaxed">
+            Đáy 2,2tr • Trung bình 90 ngày 2,4tr. Đáng mua ngay.
+          </p>
+        </div>
+        <div class="relative z-10 pt-3 border-t-2 border-border flex items-center justify-between text-[13px] font-bold">
+          <span class="text-text-muted">4 giờ trước</span>
+          <a href="#" class="text-text-primary hover:text-secondary">Xem biểu đồ -&gt;</a>
+        </div>
+        <div aria-hidden="true" class="absolute -bottom-10 -right-10 w-32 h-32 rounded-full bg-primary/20 pointer-events-none"></div>
+      </article>
+
+      <!-- Card 4: Marshall Emberton II -->
+      <article data-kind="real" class="deal-card relative overflow-hidden bg-surface border-[3px] border-border rounded-[22px] memphis-shadow-lg p-6 flex flex-col justify-between gap-5">
+        <div class="space-y-4 relative z-10">
+          <div class="flex items-center justify-between gap-2">
+            <div class="w-[56px] h-[56px] rounded-[14px] bg-mustard border-[3px] border-border memphis-shadow-sm flex items-center justify-center text-text-primary">
+              <span class="material-symbols-outlined text-[26px]">speaker</span>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-primary text-on-primary border-2 border-border text-[11px] font-bold">
+              Giá hời thật • Đáy 90 ngày
+            </span>
+          </div>
+          <div>
+            <div class="text-[12px] font-bold text-text-secondary">CellphoneS • Âm thanh</div>
+            <h3 class="font-display text-[20px] font-bold text-text-primary leading-snug mt-1">Loa Bluetooth Marshall Emberton II</h3>
+          </div>
+          <div class="flex items-baseline gap-2.5">
+            <span class="font-display text-[26px] font-extrabold text-success tabular-nums">3.590.000đ</span>
+            <span class="text-[14px] text-text-muted line-through tabular-nums">4.990.000đ</span>
+            <span class="px-2 py-0.5 rounded-[6px] bg-primary text-on-primary border-2 border-border text-[11px] font-bold tabular-nums">-28%</span>
+          </div>
+          <p class="text-[14px] text-text-secondary leading-relaxed">
+            Đáy 3,6tr • Trung bình 90 ngày 4,0tr. Giảm sâu thật.
+          </p>
+        </div>
+        <div class="relative z-10 pt-3 border-t-2 border-border flex items-center justify-between text-[13px] font-bold">
+          <span class="text-text-muted">4 giờ trước</span>
+          <a href="#" class="text-text-primary hover:text-secondary">Xem biểu đồ -&gt;</a>
+        </div>
+        <div aria-hidden="true" class="absolute -bottom-10 -right-10 w-32 h-32 rounded-full bg-mustard/25 pointer-events-none"></div>
+      </article>
+
+      <!-- Card 5: Sony WH-1000XM5 -->
+      <article data-kind="real" class="deal-card relative overflow-hidden bg-surface border-[3px] border-border rounded-[22px] memphis-shadow-lg p-6 flex flex-col justify-between gap-5">
+        <div class="space-y-4 relative z-10">
+          <div class="flex items-center justify-between gap-2">
+            <div class="w-[56px] h-[56px] rounded-[14px] bg-primary border-[3px] border-border memphis-shadow-sm flex items-center justify-center text-on-primary">
+              <span class="material-symbols-outlined text-[26px]">headphones</span>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-primary text-on-primary border-2 border-border text-[11px] font-bold">
+              Giá hời thật • Đáy 90 ngày
+            </span>
+          </div>
+          <div>
+            <div class="text-[12px] font-bold text-text-secondary">CellphoneS • Chống ồn</div>
+            <h3 class="font-display text-[20px] font-bold text-text-primary leading-snug mt-1">Tai nghe Bluetooth chụp tai Sony WH-1000XM5</h3>
+          </div>
+          <div class="flex items-baseline gap-2.5">
+            <span class="font-display text-[26px] font-extrabold text-success tabular-nums">6.310.000đ</span>
+            <span class="text-[14px] text-text-muted line-through tabular-nums">7.990.000đ</span>
+            <span class="px-2 py-0.5 rounded-[6px] bg-primary text-on-primary border-2 border-border text-[11px] font-bold tabular-nums">-21%</span>
+          </div>
+          <p class="text-[14px] text-text-secondary leading-relaxed">
+            Đáy 6,3tr • Trung bình 90 ngày 7,0tr. Thấp nhất 3 tháng qua.
+          </p>
+        </div>
+        <div class="relative z-10 pt-3 border-t-2 border-border flex items-center justify-between text-[13px] font-bold">
+          <span class="text-text-muted">4 giờ trước</span>
+          <a href="#" class="text-text-primary hover:text-secondary">Xem biểu đồ -&gt;</a>
+        </div>
+        <div aria-hidden="true" class="absolute -bottom-10 -right-10 w-32 h-32 rounded-full bg-primary/20 pointer-events-none"></div>
+      </article>
+
+      <!-- Card 6: MacBook Air M3 -->
+      <article data-kind="real" class="deal-card relative overflow-hidden bg-surface border-[3px] border-border rounded-[22px] memphis-shadow-lg p-6 flex flex-col justify-between gap-5">
+        <div class="space-y-4 relative z-10">
+          <div class="flex items-center justify-between gap-2">
+            <div class="w-[56px] h-[56px] rounded-[14px] bg-violet border-[3px] border-border memphis-shadow-sm flex items-center justify-center text-white">
+              <span class="material-symbols-outlined text-[26px]">laptop_mac</span>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-primary text-on-primary border-2 border-border text-[11px] font-bold">
+              Top kèo thật • Đáy 90 ngày
+            </span>
+          </div>
+          <div>
+            <div class="text-[12px] font-bold text-text-secondary">CellphoneS • Laptop Apple VN/A</div>
+            <h3 class="font-display text-[20px] font-bold text-text-primary leading-snug mt-1">MacBook Air M3 13 inch 2024 8GB - 256GB</h3>
+          </div>
+          <div class="flex items-baseline gap-2.5">
+            <span class="font-display text-[26px] font-extrabold text-success tabular-nums">18.990.000đ</span>
+            <span class="text-[14px] text-text-muted line-through tabular-nums">27.990.000đ</span>
+            <span class="px-2 py-0.5 rounded-[6px] bg-primary text-on-primary border-2 border-border text-[11px] font-bold tabular-nums">-32%</span>
+          </div>
+          <p class="text-[14px] text-text-secondary leading-relaxed">
+            Đáy 19,0tr • TB 21,1tr. Rẻ hơn ngày thường 2.090.000đ.
+          </p>
+        </div>
+        <div class="relative z-10 pt-3 border-t-2 border-border flex items-center justify-between text-[13px] font-bold">
+          <span class="text-text-muted">4 giờ trước</span>
+          <a href="#" class="text-text-primary hover:text-secondary">Phân tích sâu -&gt;</a>
+        </div>
+        <div aria-hidden="true" class="absolute -bottom-10 -right-10 w-32 h-32 rounded-full bg-violet/20 pointer-events-none"></div>
+      </article>
+
+      <!-- Card 7: Samsung Galaxy S24 Ultra (Trap Alert) -->
+      <article data-kind="trap" class="deal-card relative overflow-hidden bg-surface border-[3px] border-border rounded-[22px] memphis-shadow-lg p-6 flex flex-col justify-between gap-5">
+        <div class="space-y-4 relative z-10">
+          <div class="flex items-center justify-between gap-2">
+            <div class="w-[56px] h-[56px] rounded-[14px] bg-secondary border-[3px] border-border memphis-shadow-sm flex items-center justify-center text-on-secondary">
+              <span class="material-symbols-outlined text-[26px]">smartphone</span>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-secondary text-on-secondary border-2 border-border text-[11px] font-bold">
+              Cảnh báo: Tăng giá trước sale
+            </span>
+          </div>
+          <div>
+            <div class="text-[12px] font-bold text-text-secondary">CellphoneS • Điện thoại</div>
+            <h3 class="font-display text-[20px] font-bold text-text-primary leading-snug mt-1">Samsung Galaxy S24 Ultra 12GB 256GB</h3>
+          </div>
+          <div class="flex items-baseline gap-2.5">
+            <span class="font-display text-[26px] font-extrabold text-on-error-container tabular-nums">25.290.000đ</span>
+            <span class="text-[14px] text-text-muted line-through tabular-nums">29.450.000đ</span>
+          </div>
+          <p class="text-[14px] font-bold text-on-error-container bg-error-container border-2 border-border rounded-[10px] px-3 py-2">
+            Đắt hơn ngày thường +1,3tr • Tiki Trading đang rẻ hơn 1,4tr
+          </p>
+        </div>
+        <div class="relative z-10 pt-3 border-t-2 border-border flex items-center justify-between text-[13px] font-bold">
+          <span class="text-text-muted">4 giờ trước</span>
+          <a href="#" class="text-text-primary hover:text-secondary">Xem đối chiếu -&gt;</a>
+        </div>
+        <div aria-hidden="true" class="absolute -bottom-10 -right-10 w-32 h-32 rounded-full bg-secondary/20 pointer-events-none"></div>
+      </article>
+
+      <!-- Card 8: iPhone 16 Pro Max 256GB -->
+      <article data-kind="real" class="deal-card relative overflow-hidden bg-surface border-[3px] border-border rounded-[22px] memphis-shadow-lg p-6 flex flex-col justify-between gap-5">
+        <div class="space-y-4 relative z-10">
+          <div class="flex items-center justify-between gap-2">
+            <div class="w-[56px] h-[56px] rounded-[14px] bg-primary border-[3px] border-border memphis-shadow-sm flex items-center justify-center text-on-primary">
+              <span class="material-symbols-outlined text-[26px]">smartphone</span>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-primary text-on-primary border-2 border-border text-[11px] font-bold">
+              Giá hời thật • Đáy 90 ngày
+            </span>
+          </div>
+          <div>
+            <div class="text-[12px] font-bold text-text-secondary">CellphoneS • Apple VN/A</div>
+            <h3 class="font-display text-[20px] font-bold text-text-primary leading-snug mt-1">Điện thoại iPhone 16 Pro Max 256GB</h3>
+          </div>
+          <div class="flex items-baseline gap-2.5">
+            <span class="font-display text-[26px] font-extrabold text-success tabular-nums">30.990.000đ</span>
+            <span class="text-[14px] text-text-muted line-through tabular-nums">34.990.000đ</span>
+            <span class="px-2 py-0.5 rounded-[6px] bg-primary text-on-primary border-2 border-border text-[11px] font-bold tabular-nums">-11%</span>
+          </div>
+          <p class="text-[14px] text-text-secondary leading-relaxed">
+            Đáy 31,0tr • Trung bình 90 ngày 31,9tr. Đang ở vùng giá tốt.
+          </p>
+        </div>
+        <div class="relative z-10 pt-3 border-t-2 border-border flex items-center justify-between text-[13px] font-bold">
+          <span class="text-text-muted">4 giờ trước</span>
+          <a href="#" class="text-text-primary hover:text-secondary">Xem biểu đồ -&gt;</a>
+        </div>
+        <div aria-hidden="true" class="absolute -bottom-10 -right-10 w-32 h-32 rounded-full bg-primary/20 pointer-events-none"></div>
+      </article>
+
+      <!-- Card 9: Nokia 3210 4G (Trap Alert) -->
+      <article data-kind="trap" class="deal-card relative overflow-hidden bg-surface border-[3px] border-border rounded-[22px] memphis-shadow-lg p-6 flex flex-col justify-between gap-5">
+        <div class="space-y-4 relative z-10">
+          <div class="flex items-center justify-between gap-2">
+            <div class="w-[56px] h-[56px] rounded-[14px] bg-secondary border-[3px] border-border memphis-shadow-sm flex items-center justify-center text-on-secondary">
+              <span class="material-symbols-outlined text-[26px]">smartphone</span>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-secondary text-on-secondary border-2 border-border text-[11px] font-bold">
+              Đắt hơn TB +89k
+            </span>
+          </div>
+          <div>
+            <div class="text-[12px] font-bold text-text-secondary">Tiki • Phổ thông</div>
+            <h3 class="font-display text-[20px] font-bold text-text-primary leading-snug mt-1">Điện Thoại Nokia 3210 4G - Hàng Chính Hãng</h3>
+          </div>
+          <div class="flex items-baseline gap-2.5">
+            <span class="font-display text-[26px] font-extrabold text-on-error-container tabular-nums">1.479.000đ</span>
+            <span class="text-[14px] text-text-muted line-through tabular-nums">1.790.000đ</span>
+          </div>
+          <p class="text-[14px] text-text-secondary leading-relaxed">
+            Đáy 1,35tr • Trung bình 90 ngày 1,39tr. Nên chờ đợt giảm kế tiếp.
+          </p>
+        </div>
+        <div class="relative z-10 pt-3 border-t-2 border-border flex items-center justify-between text-[13px] font-bold">
+          <span class="text-text-muted">4 giờ trước</span>
+          <a href="#" class="text-text-primary hover:text-secondary">Xem đối chiếu -&gt;</a>
+        </div>
+        <div aria-hidden="true" class="absolute -bottom-10 -right-10 w-32 h-32 rounded-full bg-secondary/20 pointer-events-none"></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="relative z-10 bg-surface border-t-[3px] border-border">
+    <div class="max-w-[1360px] mx-auto px-6 lg:px-10 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-[13px] font-medium text-text-secondary">
+      <span>DealTruth VN • Đối chiếu giá công khai tự động • Không tăng giá người mua</span>
+      <div class="flex items-center gap-6 font-bold text-text-primary">
+        <a href="#" class="hover:text-secondary">Phương pháp tính giá</a>
+        <a href="#" class="hover:text-secondary">Chính sách minh bạch</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    document.querySelectorAll('.filter-pill').forEach(pill => {
+      pill.addEventListener('click', () => {
+        document.querySelectorAll('.filter-pill').forEach(p => {
+          p.classList.remove('bg-text-primary', 'text-background');
+          p.classList.add('bg-surface', 'text-text-primary');
+        });
+        pill.classList.remove('bg-surface', 'text-text-primary');
+        pill.classList.add('bg-text-primary', 'text-background');
+
+        const filter = pill.dataset.filter;
+        document.querySelectorAll('.deal-card').forEach(card => {
+          if (filter === 'all') {
+            card.classList.remove('hidden');
+          } else {
+            card.classList.toggle('hidden', card.dataset.kind !== filter);
+          }
+        });
+      });
+    });
+  </script>
+
+</body></html>

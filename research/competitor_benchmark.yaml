@@ -1,0 +1,79 @@
+vn_market_context:
+  gmv_2025_billion_vnd: 429700
+  gmv_2025_growth_yoy_pct: 34.75
+  gmv_9m_2026_billion_vnd: 442000
+  platform_gmv_shares_pct:
+    shopee: 55.0
+    tiktok_shop: 42.0
+    lazada_tiki_combined: 3.0
+  shopee_base_cap_vnd: 35000
+  shopee_base_cap_range_vnd: "30.000 - 40.000đ/đơn (ngoại trừ Hoa hồng XTRA)"
+  attribution_model: "Last-Click, cookie 7 ngày (Shopee)"
+  key_structural_risks:
+    - "Google Helpful Content Update & AI Overviews (2025-2026) đánh tụt web mã giảm giá nội dung mỏng"
+    - "Mất đơn Last-Click trên Mobile App khi người mua xem thêm livestream/video ngắn của KOC trước lúc thanh toán"
+    - "Shopee/AccessTrade khóa tài khoản nếu scraping không phép, spam bot hoặc cookie stuffing trên Extension"
+    - "Thuế TNCN 10% áp dụng với thu nhập affiliate cá nhân vượt ngưỡng chi trả"
+
+competitors:
+  - id: beecost_muathongminh
+    name: "BeeCost / MuaThongMinh.vn"
+    model_type: "Công cụ Lịch sử giá + Chrome/Mobile Extension + Web so sánh"
+    primary_traffic: "Browser Extension (Returning/Direct) + SEO tên sản phẩm"
+    monetization: "Affiliate CPS khi người dùng bấm mua qua nút so sánh/xem lịch sử giá"
+    strengths:
+      - "Dữ liệu lịch sử giá lâu năm trên hàng triệu sản phẩm TMĐT VN"
+      - "Extension gắn ngay trên trang sản phẩm giúp giữ chân tệp khách có ý định mua cao"
+    weaknesses_and_risks:
+      - "Đối mặt trực diện với chính sách kiểm soát Extension & Last-Click của sàn"
+      - "Chưa tách 3 lớp giá chuẩn để bóc voucher offset (T3) hay tráo quy cách quà tặng (T4)"
+    dealtruth_differentiation: "Tách 3 lớp giá thực trả phổ thông vs điều kiện riêng + phát hiện 5 bẫy giảm giá ảo + cảnh báo Telegram kèm Poster kiểm toán."
+
+  - id: magiamgia_bloggiamgia
+    name: "Magiamgia.com / Bloggiamgia.vn"
+    model_type: "Cổng tổng hợp Mã giảm giá theo khung giờ + Bài review SEO"
+    primary_traffic: "Google Organic SEO ('mã giảm giá Shopee hôm nay') + Cộng đồng Facebook"
+    monetization: "Affiliate CPS (chủ yếu Shopee/Lazada/Tiki) từ click lấy mã"
+    strengths:
+      - "Độ nhận diện thương hiệu SEO rất cao qua nhiều năm"
+      - "Cập nhật cực nhanh các khung giờ tung mã sàn 0h, 9h, 12h, 21h"
+    weaknesses_and_risks:
+      - "Google AI Overviews & Core Update 2025-2026 làm giảm mạnh click vào trang coupon phổ thông"
+      - "Bị chặn trần hoa hồng cơ bản ~30-40k/đơn nếu không bán kèm sản phẩm XTRA"
+    dealtruth_differentiation: "Không cạnh tranh trang coupon chữ mỏng; dùng bằng chứng chênh lệch % thật so với giá 30-90 ngày và tập trung sản phẩm XTRA/chuỗi bán lẻ không trần."
+
+  - id: shopback_cashbag_vn
+    name: "ShopBack / Cashbag / Shopiness (Bài học Cashback VN)"
+    model_type: "Ứng dụng Hoàn tiền (Cashback chia sẻ hoa hồng với người mua)"
+    primary_traffic: "App di động + Thưởng giới thiệu (Referral) + Paid Ads"
+    monetization: "Nhận hoa hồng CPS từ sàn rồi trích 50-70% hoàn tiền lại cho user"
+    strengths:
+      - "Đánh trúng tâm lý thích hoàn tiền mặt khi mua sắm thường xuyên"
+    weaknesses_and_risks:
+      - "Biên lợi nhuận cực mỏng khi bị sàn cắt giảm hoa hồng và không giữ nổi user trung thành nếu ngừng trợ giá"
+      - "Rủi ro gian lận tự tạo đơn ảo / hoàn hủy đơn gây kiệt vốn vận hành"
+    dealtruth_differentiation: "Tuyệt đối KHÔNG dùng mô hình chia lại tiền (Cashback); cạnh tranh bằng dữ liệu trung thực giúp người mua tránh bẫy tăng giá rồi giảm."
+
+  - id: telegram_deal_channels_vn
+    name: "Các Kênh Telegram / Group Săn Deal Công nghệ & Gia dụng VN"
+    model_type: "Cộng đồng săn deal nhanh theo khung giờ + Bot lọc mã"
+    primary_traffic: "Social Referral, Facebook Group, TikTok kéo về Telegram"
+    monetization: "CPS trên các kèo hot giờ vàng + Link Affiliate trực tiếp / XTRA"
+    strengths:
+      - "Tốc độ chuyển đổi cực nhanh sát giờ chốt 0h nhờ thông báo đẩy trực tiếp"
+      - "Tỷ lệ rớt Last-Click thấp hơn SEO nếu khách chốt đơn ngay sau khi nhận noti"
+    weaknesses_and_risks:
+      - "Nhiều kênh spam link đại trà không kiểm chứng giá cũ dẫn tới mất uy tín"
+      - "Phụ thuộc hoàn toàn vào chất lượng nguồn kèo & tần suất spam làm user tắt thông báo"
+    dealtruth_differentiation: "Chỉ bắn deal đạt chuẩn giảm thật >= 4% hoặc chạm đáy 90 ngày, kèm Poster PNG + bảng giá 3 lớp minh bạch ngay trên ảnh."
+
+  - id: koc_tiktok_live_vn
+    name: "KOC Video Ngắn & Livestream Shoppertainment (TikTok / Shopee Live)"
+    model_type: "Content Commerce giải trí kết hợp giỏ hàng Live/Video"
+    primary_traffic: "Thuật toán đề xuất TikTok / Shopee Video (Traffic khổng lồ tự nhiên)"
+    monetization: "Hoa hồng TikTok Shop CPS (5-20%+) & Shopee XTRA không trần + Booking"
+    strengths:
+      - "Chiếm ưu thế tuyệt đối trong cơ chế Last-Click vì gắn giỏ hàng + voucher Live độc quyền"
+    weaknesses_and_risks:
+      - "Thiếu công cụ định lượng kiểm chứng giá lịch sử minh bạch; tốn công quay dựng video liên tục"
+    dealtruth_differentiation: "Làm công cụ/kênh đối chứng giúp người mua kiểm tra kèo trước khi chốt; đồng thời kiểm chứng giả thuyết bán tool/cảnh báo cho chính cộng đồng KOC & Chủ shop nếu hướng B2C bị đè Last-Click."

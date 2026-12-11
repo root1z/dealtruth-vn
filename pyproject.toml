@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dealtruth"
+version = "0.1.0"
+description = "DealTruth VN: Nghiên cứu & hệ thống kiểm chứng giảm giá thật/ảo ngày đôi trên sàn TMĐT và chuỗi bán lẻ Việt Nam"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "apscheduler>=3.10.4,<4.0",
+    "alembic>=1.14.0",
+    "aiosqlite>=0.20.0",
+    "beautifulsoup4>=4.12.3",
+    "fastapi>=0.115.0",
+    "httpx>=0.27.2",
+    "numpy>=2.1.0",
+    "pandas>=2.2.3",
+    "pillow>=10.4.0",
+    "psycopg[binary]>=3.2.3",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "pyyaml>=6.0.2",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "uvicorn[standard]>=0.32.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.4",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.8.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["apps/api/src/dealtruth"]
+
+[tool.pytest.ini_options]
+pythonpath = ["apps/api/src", "."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 115
+target-version = "py312"
+src = ["apps/api/src", "research", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008", "E501"]

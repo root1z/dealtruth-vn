@@ -1,0 +1,1633 @@
+/* DealTruth VN — Memphis Postmodern Design System (v3.0.0) scoped to public consumer surface */
+html[data-dt-surface="preview"],
+html[data-dt-surface="preview"] body {
+  margin: 0;
+  padding: 0;
+  background-color: #f5efe2;
+  color: #17140d;
+  font-family: "DM Sans", "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+}
+
+html[data-dt-surface="preview"] body::before {
+  display: none !important;
+}
+
+.dtp-root {
+  --dtp-bg: #f5efe2;
+  --dtp-surface: #ffffff;
+  --dtp-subtle: #faf6ed;
+  --dtp-dim: #ebe3d3;
+  --dtp-hover: #faf6ed;
+  --dtp-border: #17140d;
+  --dtp-border-strong: #17140d;
+  --dtp-ink: #17140d;
+  --dtp-ink-2: #453f35;
+  --dtp-muted: #5c5549;
+
+  --dtp-teal: #12b3a4;
+  --dtp-teal-hover: #0fa193;
+  --dtp-coral: #ff5b57;
+  --dtp-coral-hover: #e84c48;
+  --dtp-mustard: #ffc531;
+  --dtp-violet: #6b5be6;
+  --dtp-sky: #3aa0ff;
+
+  --dtp-good: #096b62;
+  --dtp-good-bg: #dff7f4;
+  --dtp-good-border: #17140d;
+
+  --dtp-bad: #7a1210;
+  --dtp-bad-bg: #ffe4e3;
+  --dtp-bad-border: #17140d;
+
+  --dtp-info: #4b3bc9;
+  --dtp-info-bg: #efeafd;
+  --dtp-info-border: #17140d;
+
+  --dtp-cta: #ff5b57;
+  --dtp-cta-hover: #e84c48;
+  --dtp-cta-text: #17140d;
+
+  --dtp-shadow-lg: 8px 8px 0 #17140d;
+  --dtp-shadow-sm: 5px 5px 0 #17140d;
+  --dtp-shadow-xs: 4px 4px 0 #17140d;
+
+  position: relative;
+  overflow-x: clip;
+  background-color: var(--dtp-bg);
+  color: var(--dtp-ink);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font-family: "DM Sans", "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.dtp-root button,
+.dtp-root input,
+.dtp-root select {
+  font-family: inherit;
+}
+
+.dtp-root *,
+.dtp-root *::before,
+.dtp-root *::after {
+  box-sizing: border-box;
+}
+
+.dtp-root ::selection {
+  background: var(--dtp-mustard);
+  color: var(--dtp-ink);
+}
+
+.dtp-root button:focus-visible,
+.dtp-root input:focus-visible,
+.dtp-root select:focus-visible,
+.dtp-root a:focus-visible,
+.dtp-root summary:focus-visible {
+  outline: 3px solid var(--dtp-violet);
+  outline-offset: 2px;
+}
+
+.dtp-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.dtp-display {
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", system-ui, sans-serif;
+}
+
+.dtp-container {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+/* Pure-CSS Animated Memphis Background Confetti */
+.dtp-confetti-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.dtp-confetti-item {
+  position: absolute;
+}
+
+@keyframes memphis-drift {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-14px) rotate(8deg);
+  }
+}
+
+@keyframes memphis-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes memphis-bob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-12px);
+  }
+}
+
+@keyframes memphis-sway {
+  0%, 100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+
+.dtp-anim-drift {
+  animation: memphis-drift 9s ease-in-out infinite;
+}
+
+.dtp-anim-spin {
+  animation: memphis-spin 26s linear infinite;
+}
+
+.dtp-anim-bob {
+  animation: memphis-bob 6s ease-in-out infinite;
+}
+
+.dtp-anim-sway {
+  animation: memphis-sway 7s ease-in-out infinite;
+  transform-origin: top center;
+}
+
+/* Sticky Memphis Header */
+.dtp-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--dtp-bg);
+  border-bottom: 3px solid var(--dtp-border);
+}
+
+.dtp-header-inner {
+  min-height: 74px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+}
+
+.dtp-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: var(--dtp-ink);
+  flex-shrink: 0;
+}
+
+.dtp-brand-mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--dtp-mustard);
+  border: 3px solid var(--dtp-border);
+  box-shadow: 4px 4px 0 #17140d;
+  color: var(--dtp-ink);
+  display: grid;
+  place-items: center;
+}
+
+.dtp-brand-name {
+  display: block;
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.dtp-brand-sub {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dtp-ink-2);
+}
+
+.dtp-search-form {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  background: var(--dtp-surface);
+  border: 3px solid var(--dtp-border);
+  border-radius: 14px;
+  box-shadow: var(--dtp-shadow-sm);
+  padding: 3px 6px 3px 12px;
+  min-height: 46px;
+  transition: transform 150ms ease-out, box-shadow 150ms ease-out;
+}
+
+.dtp-search-form:focus-within {
+  transform: translate(1px, 1px);
+  box-shadow: 3px 3px 0 #17140d;
+}
+
+.dtp-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--dtp-ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 8px;
+  outline: none !important;
+}
+
+.dtp-search-input::placeholder {
+  color: var(--dtp-muted);
+}
+
+.dtp-search-clear {
+  border: none;
+  background: transparent;
+  color: var(--dtp-muted);
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dtp-search-clear:hover {
+  color: var(--dtp-ink);
+  background: var(--dtp-dim);
+}
+
+.dtp-search-submit {
+  border: 2.5px solid var(--dtp-border);
+  background: var(--dtp-teal);
+  color: var(--dtp-ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 7px 14px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 150ms ease-out;
+}
+
+.dtp-search-submit:hover {
+  background: var(--dtp-teal-hover);
+}
+
+.dtp-desktop-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dtp-nav-btn {
+  border: 3px solid var(--dtp-border);
+  background: var(--dtp-surface);
+  color: var(--dtp-ink);
+  box-shadow: 4px 4px 0 #17140d;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 8px 14px;
+  border-radius: 9999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: transform 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out;
+}
+
+.dtp-nav-btn:hover {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 #17140d;
+  background: var(--dtp-subtle);
+}
+
+.dtp-nav-btn.active {
+  background: var(--dtp-teal);
+  color: var(--dtp-ink);
+}
+
+/* Asymmetric Memphis Hero */
+.dtp-hero-section {
+  position: relative;
+  z-index: 10;
+  padding: 36px 0 48px;
+}
+
+.dtp-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+  gap: 40px;
+  align-items: center;
+}
+
+.dtp-eyebrow-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--dtp-violet);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 7px 16px;
+  border-radius: 9999px;
+  border: 3px solid var(--dtp-border);
+  box-shadow: var(--dtp-shadow-sm);
+}
+
+.dtp-eyebrow-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: var(--dtp-mustard);
+  border: 2px solid var(--dtp-border);
+  flex-shrink: 0;
+}
+
+.dtp-hero-h1 {
+  margin: 22px 0 0;
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: clamp(38px, 4.7vw, 66px);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  color: var(--dtp-ink);
+}
+
+.dtp-marker-mustard,
+.dtp-marker-teal {
+  position: relative;
+  display: inline-block;
+  z-index: 1;
+}
+
+.dtp-marker-mustard::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  bottom: 4px;
+  height: 0.34em;
+  background: var(--dtp-mustard);
+  z-index: -1;
+  transform: rotate(-1.5deg);
+}
+
+.dtp-marker-teal::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  bottom: 4px;
+  height: 0.34em;
+  background: var(--dtp-teal);
+  z-index: -1;
+  transform: rotate(1.2deg);
+}
+
+.dtp-hero-lead {
+  margin: 20px 0 0;
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--dtp-ink-2);
+  max-width: 540px;
+}
+
+.dtp-hero-actions {
+  margin-top: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.dtp-memphis-btn-lg {
+  border: 3px solid var(--dtp-border);
+  box-shadow: var(--dtp-shadow-lg);
+  border-radius: 14px;
+  padding: 13px 22px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: transform 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out;
+}
+
+.dtp-memphis-btn-lg:hover {
+  transform: translate(2px, 2px);
+  box-shadow: 3px 3px 0 #17140d;
+}
+
+.dtp-memphis-btn-lg.coral {
+  background: var(--dtp-coral);
+  color: var(--dtp-ink);
+}
+
+.dtp-memphis-btn-lg.coral:hover {
+  background: var(--dtp-coral-hover);
+}
+
+.dtp-memphis-btn-lg.white {
+  background: var(--dtp-surface);
+  color: var(--dtp-ink);
+}
+
+.dtp-memphis-btn-lg.white:hover {
+  background: var(--dtp-subtle);
+}
+
+.dtp-trust-row {
+  margin-top: 24px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.dtp-trust-avatars {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.dtp-trust-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  border: 3px solid var(--dtp-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--dtp-ink);
+}
+
+.dtp-trust-avatar + .dtp-trust-avatar {
+  margin-left: -10px;
+}
+
+.dtp-trust-avatar.coral {
+  background: var(--dtp-coral);
+}
+
+.dtp-trust-avatar.teal {
+  background: var(--dtp-teal);
+}
+
+.dtp-trust-avatar.violet {
+  background: var(--dtp-violet);
+  color: #ffffff;
+}
+
+.dtp-trust-avatar.mustard {
+  background: var(--dtp-mustard);
+}
+
+.dtp-trust-copy {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--dtp-ink-2);
+  line-height: 1.4;
+}
+
+/* Tilted Right-Column Hero Preview Mockup */
+.dtp-hero-mockup {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  background: var(--dtp-surface);
+  border: 3px solid var(--dtp-border);
+  border-radius: 22px;
+  box-shadow: var(--dtp-shadow-lg);
+  overflow: hidden;
+  padding: 0;
+  transform: rotate(-1.5deg);
+  transition: transform 180ms ease-out, box-shadow 180ms ease-out;
+}
+
+.dtp-hero-mockup:hover {
+  transform: rotate(0deg) translate(2px, 2px);
+  box-shadow: 4px 4px 0 #17140d;
+}
+
+.dtp-mockup-chrome {
+  background: var(--dtp-bg);
+  border-bottom: 3px solid var(--dtp-border);
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dtp-chrome-dots {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.dtp-chrome-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 9999px;
+  border: 2px solid var(--dtp-border);
+}
+
+.dtp-mockup-body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dtp-mockup-bars-box {
+  background: var(--dtp-bg);
+  border: 2.5px solid var(--dtp-border);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.dtp-mockup-bars {
+  height: 112px;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.dtp-mockup-bar {
+  flex: 1;
+  border: 2.5px solid var(--dtp-border);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+}
+
+.dtp-mockup-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dtp-mockup-check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--dtp-surface);
+  border: 2.5px solid var(--dtp-border);
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dtp-ink);
+}
+
+.dtp-mockup-tick {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 2px solid var(--dtp-border);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+/* Full-Bleed Dark Retail Band */
+.dtp-black-band {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  background: var(--dtp-ink);
+  border-top: 3px solid var(--dtp-border);
+  border-bottom: 3px solid var(--dtp-border);
+  padding: 20px 0;
+}
+
+.dtp-black-band-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.dtp-black-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--dtp-mustard);
+}
+
+.dtp-black-chains {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", sans-serif;
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--dtp-bg);
+}
+
+/* Filter Strip */
+.dtp-top-strip {
+  position: relative;
+  z-index: 10;
+  background: var(--dtp-subtle);
+  border-bottom: 3px solid var(--dtp-border);
+  padding: 18px 0;
+}
+
+.dtp-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.dtp-h1 {
+  margin: 0;
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  color: var(--dtp-ink);
+}
+
+.dtp-subtitle {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--dtp-ink-2);
+}
+
+.dtp-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  background: var(--dtp-bg);
+  border: 2.5px solid var(--dtp-border);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 4px;
+}
+
+.dtp-mode-opt {
+  border: none;
+  background: transparent;
+  color: var(--dtp-ink-2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dtp-mode-opt.active {
+  background: var(--dtp-mustard);
+  color: var(--dtp-ink);
+}
+
+.dtp-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dtp-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  max-width: 100%;
+  padding: 2px 4px 6px 0;
+  scrollbar-width: none;
+}
+
+.dtp-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.dtp-chip {
+  border: 2.5px solid var(--dtp-border);
+  background: var(--dtp-surface);
+  color: var(--dtp-ink);
+  box-shadow: 3px 3px 0 #17140d;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 14px;
+  min-height: 36px;
+  border-radius: 9999px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: transform 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out;
+}
+
+.dtp-chip:hover {
+  transform: translate(1px, 1px);
+  box-shadow: 2px 2px 0 #17140d;
+  background: var(--dtp-subtle);
+}
+
+.dtp-chip.active {
+  background: var(--dtp-ink);
+  color: var(--dtp-bg);
+}
+
+.dtp-chip.good-active {
+  background: var(--dtp-teal);
+  color: var(--dtp-ink);
+}
+
+.dtp-selects {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.dtp-select {
+  width: auto;
+  max-width: 100%;
+  border: 2.5px solid var(--dtp-border);
+  background: var(--dtp-surface);
+  color: var(--dtp-ink);
+  box-shadow: 3px 3px 0 #17140d;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 7px 12px;
+  min-height: 38px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+/* Main Workspace */
+.dtp-main {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  padding: 22px 0 48px;
+}
+
+.dtp-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--dtp-ink-2);
+}
+
+.dtp-panel-card {
+  background: var(--dtp-surface);
+  border: 3px solid var(--dtp-border);
+  border-radius: 22px;
+  box-shadow: var(--dtp-shadow-lg);
+  padding: 22px;
+}
+
+.dtp-empty-card {
+  background: var(--dtp-surface);
+  border: 3px solid var(--dtp-border);
+  border-radius: 22px;
+  box-shadow: var(--dtp-shadow-lg);
+  padding: 36px 22px;
+  text-align: center;
+  color: var(--dtp-ink-2);
+}
+
+/* Inline Link Check Result Strip */
+.dtp-url-banner {
+  background: var(--dtp-surface);
+  border: 3px solid var(--dtp-border);
+  border-radius: 18px;
+  box-shadow: var(--dtp-shadow-sm);
+  padding: 16px 18px;
+  margin-bottom: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Product Grid — Outlined Memphis Cards */
+.dtp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.dtp-card {
+  position: relative;
+  overflow: hidden;
+  background: var(--dtp-surface);
+  border: 3px solid var(--dtp-border);
+  border-radius: 22px;
+  box-shadow: var(--dtp-shadow-lg);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out;
+}
+
+.dtp-card:hover {
+  transform: translate(2px, 2px);
+  box-shadow: 4px 4px 0 #17140d;
+  background: var(--dtp-subtle);
+}
+
+.dtp-card.bad-card {
+  background: #fff9f9;
+  border-color: var(--dtp-border);
+}
+
+.dtp-card-corner {
+  position: absolute;
+  bottom: -34px;
+  right: -34px;
+  width: 96px;
+  height: 96px;
+  border-radius: 9999px;
+  opacity: 0.18;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.dtp-card > div {
+  position: relative;
+  z-index: 1;
+}
+
+.dtp-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dtp-store-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dtp-ink-2);
+}
+
+.dtp-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  border: 2px solid var(--dtp-border);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.dtp-verdict.good {
+  background: var(--dtp-teal);
+  color: var(--dtp-ink);
+}
+
+.dtp-verdict.bad {
+  background: var(--dtp-coral);
+  color: var(--dtp-ink);
+}
+
+.dtp-verdict.info {
+  background: var(--dtp-mustard);
+  color: var(--dtp-ink);
+}
+
+.dtp-verdict.neutral {
+  background: var(--dtp-bg);
+  color: var(--dtp-ink);
+}
+
+.dtp-card-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.dtp-item-glyph {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  border: 3px solid var(--dtp-border);
+  box-shadow: 4px 4px 0 #17140d;
+  background: var(--dtp-mustard);
+  color: var(--dtp-ink);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.dtp-item-glyph.glyph-sky {
+  background: var(--dtp-sky);
+  color: var(--dtp-ink);
+}
+
+.dtp-item-glyph.glyph-violet {
+  background: var(--dtp-violet);
+  color: #ffffff;
+}
+
+.dtp-item-glyph.glyph-mustard {
+  background: var(--dtp-mustard);
+  color: var(--dtp-ink);
+}
+
+.dtp-item-glyph.glyph-teal {
+  background: var(--dtp-teal);
+  color: var(--dtp-ink);
+}
+
+.dtp-item-glyph.glyph-coral {
+  background: var(--dtp-coral);
+  color: var(--dtp-ink);
+}
+
+.dtp-card-corner.glyph-sky {
+  background: var(--dtp-sky);
+}
+
+.dtp-card-corner.glyph-violet {
+  background: var(--dtp-violet);
+}
+
+.dtp-card-corner.glyph-mustard {
+  background: var(--dtp-mustard);
+}
+
+.dtp-card-corner.glyph-teal {
+  background: var(--dtp-teal);
+}
+
+.dtp-card-corner.glyph-coral {
+  background: var(--dtp-coral);
+}
+
+.dtp-card-title {
+  margin: 0;
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--dtp-ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dtp-card-sku {
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dtp-muted);
+}
+
+.dtp-card-pricing {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dtp-price-main {
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--dtp-ink);
+  line-height: 1.15;
+}
+
+.dtp-price-main.good {
+  color: var(--dtp-good);
+}
+
+.dtp-price-main.bad {
+  color: var(--dtp-bad);
+}
+
+.dtp-price-strike {
+  font-size: 13px;
+  color: var(--dtp-muted);
+  text-decoration: line-through;
+  margin-left: 8px;
+}
+
+.dtp-pct-tag {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dtp-ink);
+  background: var(--dtp-teal);
+  border: 2px solid var(--dtp-border);
+  padding: 2px 8px;
+  border-radius: 8px;
+}
+
+.dtp-gauge-wrap {
+  padding-top: 10px;
+  border-top: 2px solid var(--dtp-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dtp-gauge-track {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--dtp-dim);
+  border: 1.5px solid var(--dtp-border);
+}
+
+.dtp-gauge-dot {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--dtp-border);
+}
+
+.dtp-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dtp-muted);
+}
+
+.dtp-card-cta-text {
+  font-weight: 700;
+  color: var(--dtp-ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Drawer / Detail Panel */
+.dtp-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(23, 20, 13, 0.56);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.dtp-drawer {
+  width: min(760px, 100vw);
+  height: 100%;
+  background: var(--dtp-bg);
+  color: var(--dtp-ink);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  border-left: 3px solid var(--dtp-border);
+}
+
+.dtp-drawer-top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--dtp-surface);
+  border-bottom: 3px solid var(--dtp-border);
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dtp-drawer-section {
+  padding: 20px 24px;
+  background: var(--dtp-surface);
+  border-bottom: 3px solid var(--dtp-border);
+}
+
+.dtp-drawer-h1 {
+  margin: 8px 0 6px;
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: var(--dtp-ink);
+}
+
+.dtp-section-h2 {
+  margin: 0 0 12px;
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--dtp-ink);
+}
+
+.dtp-drawer-price {
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.dtp-btn-cta {
+  border: 3px solid var(--dtp-border);
+  box-shadow: var(--dtp-shadow-sm);
+  background: var(--dtp-cta);
+  color: var(--dtp-cta-text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 14px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: transform 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out;
+}
+
+.dtp-btn-cta:hover {
+  background: var(--dtp-cta-hover);
+  transform: translate(2px, 2px);
+  box-shadow: 3px 3px 0 #17140d;
+}
+
+.dtp-btn-secondary {
+  border: 3px solid var(--dtp-border);
+  box-shadow: var(--dtp-shadow-sm);
+  background: var(--dtp-surface);
+  color: var(--dtp-ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition: transform 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out;
+}
+
+.dtp-btn-secondary:hover {
+  background: var(--dtp-subtle);
+  transform: translate(2px, 2px);
+  box-shadow: 3px 3px 0 #17140d;
+}
+
+.dtp-btn-secondary.active-alert {
+  background: var(--dtp-mustard);
+  color: var(--dtp-ink);
+}
+
+.dtp-drawer-mobile-bar {
+  display: none;
+}
+
+/* Compare / Payment Flat List Rows inside Outlined Shell */
+.dtp-row-list {
+  display: flex;
+  flex-direction: column;
+  border: 3px solid var(--dtp-border);
+  border-radius: 14px;
+  box-shadow: 4px 4px 0 #17140d;
+  overflow: hidden;
+}
+
+.dtp-row-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  background: var(--dtp-surface);
+  border-bottom: 2px solid var(--dtp-border);
+}
+
+.dtp-row-item:last-child {
+  border-bottom: none;
+}
+
+.dtp-row-item.winner {
+  background: var(--dtp-good-bg);
+}
+
+/* Compare Platform Summaries Strip */
+.dtp-compare-summaries {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.dtp-compare-summary-chip {
+  background: var(--dtp-subtle);
+  border: 2.5px solid var(--dtp-border);
+  border-radius: 14px;
+  box-shadow: 4px 4px 0 #17140d;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dtp-compare-summary-chip.has-items {
+  background: var(--dtp-good-bg);
+}
+
+.dtp-compare-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dtp-ink);
+}
+
+.dtp-compare-summary-note {
+  font-size: 12px;
+  color: var(--dtp-ink-2);
+  line-height: 1.4;
+}
+
+.dtp-compare-summary-link {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dtp-info);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dtp-compare-summary-link:hover {
+  text-decoration: underline;
+}
+
+/* Accordion */
+.dtp-details {
+  border: 3px solid var(--dtp-border);
+  border-radius: 14px;
+  box-shadow: 4px 4px 0 #17140d;
+  background: var(--dtp-subtle);
+  overflow: hidden;
+}
+
+.dtp-details summary {
+  padding: 13px 16px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--dtp-ink);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dtp-details-body {
+  padding: 14px 16px;
+  border-top: 2px solid var(--dtp-border);
+  background: var(--dtp-surface);
+  font-size: 13px;
+  color: var(--dtp-ink-2);
+}
+
+/* Voucher Panel */
+.dtp-voucher-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.dtp-voucher-card {
+  background: var(--dtp-surface);
+  border: 3px solid var(--dtp-border);
+  border-radius: 22px;
+  box-shadow: var(--dtp-shadow-lg);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+/* Footer */
+.dtp-footer {
+  position: relative;
+  z-index: 10;
+  background: var(--dtp-surface);
+  border-top: 3px solid var(--dtp-border);
+  padding: 20px 0;
+  color: var(--dtp-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.dtp-footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dtp-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+}
+
+.dtp-footer-links a {
+  color: var(--dtp-ink);
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.dtp-footer-links a:hover {
+  color: var(--dtp-coral);
+  text-decoration: underline;
+}
+
+/* Mobile Sticky Bottom Tab Bar */
+.dtp-bottom-nav {
+  display: none;
+}
+
+.dtp-toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 60;
+  background: var(--dtp-ink);
+  color: var(--dtp-bg);
+  border: 3px solid var(--dtp-border);
+  box-shadow: 5px 5px 0 var(--dtp-mustard);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 10px 16px;
+  border-radius: 14px;
+}
+
+@media (max-width: 1120px) {
+  .dtp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .dtp-hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .dtp-hero-mockup {
+    transform: rotate(0deg);
+  }
+}
+
+@media (max-width: 820px) {
+  .dtp-confetti-layer {
+    opacity: 0.42;
+  }
+
+  /* Keep only corner confetti on mobile so body copy remains completely unobstructed */
+  .dtp-confetti-item:nth-child(2),
+  .dtp-confetti-item:nth-child(4),
+  .dtp-confetti-item:nth-child(5),
+  .dtp-confetti-item:nth-child(7),
+  .dtp-confetti-item:nth-child(8) {
+    display: none;
+  }
+
+  .dtp-confetti-item:nth-child(1) {
+    left: -10px !important;
+    top: 132px !important;
+  }
+
+  .dtp-confetti-item:nth-child(3) {
+    right: -18px !important;
+    top: 120px !important;
+  }
+
+  .dtp-confetti-item:nth-child(6) {
+    right: -14px !important;
+  }
+
+  .dtp-header-inner {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .dtp-search-form {
+    order: 3;
+    flex-basis: 100%;
+    min-height: 44px;
+  }
+
+  .dtp-desktop-nav {
+    display: none;
+  }
+
+  .dtp-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 35;
+    background: var(--dtp-surface);
+    border-top: 3px solid var(--dtp-border);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .dtp-bottom-btn {
+    border: 2px solid transparent;
+    background: transparent;
+    color: var(--dtp-ink-2);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    min-height: 48px;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    cursor: pointer;
+  }
+
+  .dtp-bottom-btn.active {
+    color: var(--dtp-ink);
+    background: var(--dtp-mustard);
+    border-color: var(--dtp-border);
+  }
+
+  .dtp-drawer-top,
+  .dtp-drawer-section {
+    padding: 16px;
+  }
+
+  .dtp-drawer-mobile-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    background: var(--dtp-surface);
+    border-top: 3px solid var(--dtp-border);
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .dtp-footer {
+    padding-bottom: 88px;
+  }
+
+  .dtp-toast {
+    bottom: 78px;
+    left: 16px;
+    right: 16px;
+    text-align: center;
+  }
+}
+
+@media (max-width: 680px) {
+  .dtp-container {
+    padding: 0 14px;
+  }
+
+  .dtp-hero-section {
+    padding: 24px 0 32px;
+  }
+
+  .dtp-grid,
+  .dtp-voucher-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .dtp-h1 {
+    font-size: 24px;
+  }
+
+  .dtp-selects {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .dtp-select {
+    width: 100%;
+  }
+
+  .dtp-row-item.dtp-stack-mobile {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .dtp-row-item.dtp-stack-mobile > div:last-child {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .dtp-row-item.dtp-stack-mobile > div:last-child > div:first-child {
+    text-align: left !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dtp-anim-drift,
+  .dtp-anim-spin,
+  .dtp-anim-bob,
+  .dtp-anim-sway {
+    animation: none !important;
+  }
+
+  .dtp-root *,
+  .dtp-root *::before,
+  .dtp-root *::after {
+    transition-duration: 0.01ms !important;
+  }
+}

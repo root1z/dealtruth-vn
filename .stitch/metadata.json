@@ -1,0 +1,62 @@
+{
+  "projectId": "13432873165784827965",
+  "projectUrl": "https://stitch.withgoogle.com/projects/13432873165784827965",
+  "title": "MIGRATED COPY of DealTruth VN — Săn Deal & Kiểm Tra Giá",
+  "designSystem": {
+    "assetId": "assets/canvas_node_node_assets_12601952163825987361",
+    "displayName": "DealTruth VN — Memphis Postmodern",
+    "version": "3.0.0",
+    "colorMode": "LIGHT",
+    "customColor": "#12b3a4",
+    "overridePrimaryColor": "#12b3a4",
+    "overrideSecondaryColor": "#ff5b57",
+    "overrideTertiaryColor": "#6b5be6",
+    "overrideAccentColor": "#ffc531",
+    "overrideNeutralColor": "#f5efe2",
+    "headlineFont": "BRICOLAGE_GROTESQUE",
+    "bodyFont": "DM_SANS",
+    "roundness": "ROUND_FOURTEEN",
+    "designMd": ".stitch/DESIGN.md"
+  },
+  "screens": [
+    {
+      "slug": "desktop-home",
+      "screenId": "node_da1620b259e04aab91956d1f8721a839",
+      "previousScreenId": "node_5476dda9c7d44274a34fc92662f08990",
+      "title": "DealTruth VN — Giá bán thực hôm nay (Memphis Postmodern)",
+      "deviceType": "DESKTOP",
+      "dimensions": {
+        "width": 1280,
+        "height": 1158
+      },
+      "htmlPath": ".stitch/designs/desktop-home.html",
+      "screenshotPath": ".stitch/designs/desktop-home.png"
+    },
+    {
+      "slug": "desktop-deal-detail",
+      "screenId": "node_d5a1571a32f14edf837610599fa64ab4",
+      "previousScreenId": "node_9f5d15689f9e4c5aa8ed4d89bb4a5ade",
+      "title": "DealTruth VN — Chi tiết kiểm tra giá MacBook Air M3 (Memphis Postmodern)",
+      "deviceType": "DESKTOP",
+      "dimensions": {
+        "width": 1280,
+        "height": 1370
+      },
+      "htmlPath": ".stitch/designs/desktop-deal-detail.html",
+      "screenshotPath": ".stitch/designs/desktop-deal-detail.png"
+    },
+    {
+      "slug": "mobile-home",
+      "screenId": "node_043151c542204096acbcc6c01c666865",
+      "previousScreenId": "node_3ed014fed1b4439eb3d3b4e059113cd5",
+      "title": "DealTruth VN — Giá bán thực hôm nay (Mobile Memphis Postmodern)",
+      "deviceType": "MOBILE",
+      "dimensions": {
+        "width": 390,
+        "height": 1251
+      },
+      "htmlPath": ".stitch/designs/mobile-home.html",
+      "screenshotPath": ".stitch/designs/mobile-home.png"
+    }
+  ]
+}
