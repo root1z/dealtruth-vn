@@ -1914,7 +1914,7 @@ async def test_pg16_voucher_vault_ranking_and_platform_backfill(
     tmp_path: Path,
 ) -> None:
     """Verify query_voucher_offers SQL float cast, COALESCE ranking, and platform backfill on PostgreSQL 16."""
-    from dealtruth.db.schema import VoucherOffer
+    from dealtruth.db.schema import AffiliateCampaign, VoucherOffer
 
     async with _open_pg_api(
         pg_alembic_db_url,
@@ -1924,6 +1924,26 @@ async def test_pg16_voucher_vault_ranking_and_platform_backfill(
         future = (datetime.now(UTC) + timedelta(days=10)).date().isoformat()
         now_utc = datetime.now(UTC)
         async with app.state.session_factory() as s:
+            s.add_all(
+                [
+                    AffiliateCampaign(
+                        campaign_id="pg-qc-shopee",
+                        merchant="shopee",
+                        platform="shopee",
+                        name="Shopee",
+                        domain="https://shopee.vn",
+                        approval="successful",
+                    ),
+                    AffiliateCampaign(
+                        campaign_id="pg-qc-tiki",
+                        merchant="tikivn",
+                        platform="tiki",
+                        name="Tiki",
+                        domain="https://tiki.vn",
+                        approval="successful",
+                    ),
+                ]
+            )
             rows = [
                 VoucherOffer(
                     external_id="pg-shp-2pct-uncapped",

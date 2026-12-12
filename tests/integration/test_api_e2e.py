@@ -516,6 +516,36 @@ def test_voucher_vault_sync_paste_and_compare_matching(tmp_path, monkeypatch) ->
         assert paste_body["parsed_count"] >= 1
         assert paste_body["inserted"] >= 1
 
+        import asyncio
+
+        from dealtruth.db.schema import AffiliateCampaign
+
+        async def _approve_voucher_platforms() -> None:
+            async with client.app.state.session_factory() as s:
+                s.add_all(
+                    [
+                        AffiliateCampaign(
+                            campaign_id="e2e-tiki",
+                            merchant="tikivn",
+                            platform="tiki",
+                            name="Tiki",
+                            domain="https://tiki.vn",
+                            approval="successful",
+                        ),
+                        AffiliateCampaign(
+                            campaign_id="e2e-shopee",
+                            merchant="shopee",
+                            platform="shopee",
+                            name="Shopee",
+                            domain="https://shopee.vn",
+                            approval="successful",
+                        ),
+                    ]
+                )
+                await s.commit()
+
+        asyncio.run(_approve_voucher_platforms())
+
         vault_resp = client.get("/api/v1/vouchers")
         assert vault_resp.status_code == 200
         vault = vault_resp.json()
@@ -861,6 +891,17 @@ def test_affiliate_hub_convert_redirect_campaigns_orders_and_bot(tmp_path, monke
             "https://go.isclix.com/deep_link/5072843838151560533?"
         )
 
+        # 6b. Public Affiliate Viability Study & Live Audit (while shopee/tiki still unapproved)
+        viab_res = client.get("/api/v1/research/affiliate-viability")
+        assert viab_res.status_code == 200
+        viab = viab_res.json()
+        assert len(viab["economics"]["niches"]) == 4
+        assert len(viab["competitors"]) == 5
+        assert len(viab["hypotheses"]) == 6
+        assert viab["live_audit"]["total_clicks"] == 1
+        assert "shopee" in viab["live_audit"]["missing_major_platforms"]
+        assert viab["live_audit"]["has_major_marketplace_approved"] is False
+
         # Seed multiple same-shop vouchers to verify shop diversity selection in broadcast-preview
         assert client.post(
             "/api/v1/vouchers/import-text",
@@ -876,6 +917,46 @@ def test_affiliate_hub_convert_redirect_campaigns_orders_and_bot(tmp_path, monke
                 "default_category": "all",
             },
         ).status_code == 200
+
+        # Unapproved Shopee/Tiki vouchers stay hidden from broadcast-preview until approved
+        gated_prev = client.post(
+            "/api/v1/affiliate/broadcast-preview",
+            headers=headers,
+            json={"voucher_limit": 3},
+        )
+        assert gated_prev.status_code == 200
+        assert "SP50KHOT" not in gated_prev.json()["html_caption"]
+
+        # Approve Shopee + Tiki campaigns -> broadcast-preview unlocks and preserves shop diversity
+        import asyncio
+
+        from dealtruth.db.schema import AffiliateCampaign
+
+        async def _approve_shopee_tiki() -> None:
+            async with client.app.state.session_factory() as s:
+                s.add_all(
+                    [
+                        AffiliateCampaign(
+                            campaign_id="hub-tiki-approved",
+                            merchant="tikivn",
+                            platform="tiki",
+                            name="Tiki",
+                            domain="https://tiki.vn",
+                            approval="successful",
+                        ),
+                        AffiliateCampaign(
+                            campaign_id="hub-shopee-approved",
+                            merchant="shopee",
+                            platform="shopee",
+                            name="Shopee",
+                            domain="https://shopee.vn",
+                            approval="successful",
+                        ),
+                    ]
+                )
+                await s.commit()
+
+        asyncio.run(_approve_shopee_tiki())
 
         # 7. Broadcast preview (PNG + HTML + buttons + shop diversity), unconfigured send, and orders report
         prev_res = client.post(
@@ -982,16 +1063,6 @@ def test_affiliate_hub_convert_redirect_campaigns_orders_and_bot(tmp_path, monke
         assert audit_epc is not None
         assert audit_epc["approved_orders"] == 1
         assert audit_epc["approved_epc_vnd"] == 75_000.0
-
-        # 8. Public Affiliate Viability Study & Live Audit endpoint
-        viab_res = client.get("/api/v1/research/affiliate-viability")
-        assert viab_res.status_code == 200
-        viab = viab_res.json()
-        assert len(viab["economics"]["niches"]) == 4
-        assert len(viab["competitors"]) == 5
-        assert len(viab["hypotheses"]) == 6
-        assert viab["live_audit"]["total_clicks"] == 1
-        assert "shopee" in viab["live_audit"]["missing_major_platforms"]
 
         # Distinct external IP with real browser UA increments click_count to 2
         real_redir = client.get(

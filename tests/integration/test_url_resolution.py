@@ -1,5 +1,6 @@
 """Integration tests for shortlink URL resolution, watchlist matching, live lookup, and SSRF safety."""
 
+import asyncio
 from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
@@ -11,6 +12,7 @@ from dealtruth.adapters.base import AdapterFetchResult, AdapterSkuPayload, Fetch
 from dealtruth.api import routes
 from dealtruth.api.app import create_app
 from dealtruth.config import get_settings
+from dealtruth.db.schema import AffiliateCampaign
 from dealtruth.engine.models import Platform, PriceObservation, SourceType
 
 
@@ -62,6 +64,22 @@ def test_resolve_url_expands_shopee_shortlink_id_only_and_returns_vault_vouchers
             },
         )
         assert imp.status_code == 200
+
+        async def _approve_shopee() -> None:
+            async with client.app.state.session_factory() as s:
+                s.add(
+                    AffiliateCampaign(
+                        campaign_id="url-res-shopee",
+                        merchant="shopee",
+                        platform="shopee",
+                        name="Shopee",
+                        domain="https://shopee.vn",
+                        approval="successful",
+                    )
+                )
+                await s.commit()
+
+        asyncio.run(_approve_shopee())
 
         for raw_in in ("https://vn.shp.ee/ZVrFCekW", "vn.shp.ee/ZVrFCekW"):
             resp = client.post("/api/v1/discover/resolve-url", json={"url": raw_in})

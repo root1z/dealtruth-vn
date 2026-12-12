@@ -617,6 +617,21 @@ async def _build_bot_tech_radar_lines(session, settings, limit: int = 5) -> list
     return picks
 
 
+_MA_PLATFORMS = ("shopee", "tiki", "lazada", "tiktok_shop", "fptshop", "cellphones", "tgdd")
+
+
+def _parse_ma_platform_filter(clean: str) -> str | None:
+    arg = clean[3:].strip().lower()
+    return arg if arg in _MA_PLATFORMS else None
+
+
+def _unapproved_ma_notice(plat_filter: str) -> str:
+    return (
+        f"Sàn {plat_filter.upper()} hiện chưa mở chương trình đối tác chính thức trên hệ thống. "
+        "Dùng /congnghe để xem kèo công nghệ chính hãng đang kiểm toán."
+    )
+
+
 async def handle_telegram_bot_text(text: str, session, settings) -> str:
     """Process incoming Telegram message (/start, /ma, /tim, /congnghe, /tragop, or pasted marketplace URL)."""
     from dealtruth.adapters.accesstrade import match_vouchers_for_product
@@ -637,6 +652,7 @@ async def handle_telegram_bot_text(text: str, session, settings) -> str:
         load_active_vouchers_for_platforms,
         load_approved_campaigns,
         query_voucher_offers,
+        resolve_approved_voucher_platforms,
     )
     from dealtruth.opp04_05 import compute_opp05_checkout_optimization, ensure_approved_opp05_offers
 
@@ -683,9 +699,13 @@ async def handle_telegram_bot_text(text: str, session, settings) -> str:
         return "\n".join(lines)
 
     if low == "/ma" or low.startswith("/ma "):
-        arg = clean[3:].strip().lower()
-        plat_filter = arg if arg in ("shopee", "tiki", "lazada", "tiktok_shop", "fptshop", "cellphones", "tgdd") else None
-        vouchers = await query_voucher_offers(session, platform=plat_filter, limit=6)
+        plat_filter = _parse_ma_platform_filter(clean)
+        approved_plats = await resolve_approved_voucher_platforms(session, settings)
+        if plat_filter is not None and plat_filter not in approved_plats:
+            return _unapproved_ma_notice(plat_filter)
+        vouchers = await query_voucher_offers(
+            session, platform=plat_filter, limit=6, allowed_platforms=approved_plats
+        )
         if not vouchers:
             return "Hiện chưa có mã nào phù hợp trong Kho Voucher."
         return format_voucher_roundup_post(vouchers, [], heading=f"MÃ HOT {(plat_filter or 'TỔNG HỢP').upper()}")
@@ -708,7 +728,10 @@ async def handle_telegram_bot_text(text: str, session, settings) -> str:
         if not items:
             return f"Không tìm thấy sản phẩm nào cho '{query}'."
 
-        vouchers = await load_active_vouchers_for_platforms(session, ["tiki", "lazada"])
+        approved_plats = await resolve_approved_voucher_platforms(session, settings)
+        vouchers = await load_active_vouchers_for_platforms(
+            session, ["tiki", "lazada"], allowed_platforms=approved_plats
+        )
         pub_id = await discover_accesstrade_pub_id(session, settings.accesstrade_pub_id)
         best_camps = select_best_campaigns_by_platform(await load_approved_campaigns(session))
 
@@ -1053,7 +1076,10 @@ async def handle_telegram_bot_rich(
 ) -> tuple[str, bytes | None, str | None, dict | None]:
     """Process Bot command/URL and return rich photo card + HTML caption + inline keyboard when possible."""
     from dealtruth.adapters.affiliate import convert_product_link_core, resolve_tracked_buy_link
-    from dealtruth.db.repository import select_diverse_vouchers_for_roundup
+    from dealtruth.db.repository import (
+        resolve_approved_voucher_platforms,
+        select_diverse_vouchers_for_roundup,
+    )
     from dealtruth.notifier.card_renderer import (
         fetch_product_image_bytes,
         render_deal_card,
@@ -1104,14 +1130,16 @@ async def handle_telegram_bot_rich(
         return "\n".join(lines), None, "HTML", ({"inline_keyboard": btn_rows} if btn_rows else None)
 
     if low == "/ma" or low.startswith("/ma "):
-        arg = clean[3:].strip().lower()
-        plat_filter = (
-            arg
-            if arg in ("shopee", "tiki", "lazada", "tiktok_shop", "fptshop", "cellphones", "tgdd")
-            else None
-        )
+        plat_filter = _parse_ma_platform_filter(clean)
+        approved_plats = await resolve_approved_voucher_platforms(session, settings)
+        if plat_filter is not None and plat_filter not in approved_plats:
+            return _unapproved_ma_notice(plat_filter), None, None, None
         vouchers = await select_diverse_vouchers_for_roundup(
-            session, platform=plat_filter, limit=6, max_per_shop=1
+            session,
+            platform=plat_filter,
+            limit=6,
+            max_per_shop=1,
+            allowed_platforms=approved_plats,
         )
         if not vouchers:
             return "Hiện chưa có mã nào phù hợp trong Kho Voucher.", None, None, None

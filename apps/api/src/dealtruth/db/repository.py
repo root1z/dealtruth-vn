@@ -12,6 +12,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealtruth.adapters.base import clean_product_description, normalize_product_specs
+from dealtruth.config import Settings
 from dealtruth.db.schema import (
     AffiliateCampaign,
     AffiliateClick,
@@ -939,11 +940,23 @@ async def query_voucher_offers(
     q: str | None = None,
     scope: str | None = None,
     limit: int = 60,
+    allowed_platforms: set[str] | None = None,
 ) -> list[VoucherOffer]:
+    if allowed_platforms is not None and not allowed_platforms:
+        return []
+    if (
+        platform
+        and platform != "ALL"
+        and allowed_platforms is not None
+        and platform not in allowed_platforms
+    ):
+        return []
     today_iso = _today_vn_iso()
     capped_limit = max(1, min(limit, 200))
     order_clauses = _voucher_rank_order_clauses()
     base_filters = [VoucherOffer.active.is_(True), _not_expired_clause(today_iso)]
+    if allowed_platforms is not None:
+        base_filters.append(VoucherOffer.platform.in_(sorted(allowed_platforms)))
     if scope and scope != "ALL":
         base_filters.append(VoucherOffer.scope == scope)
 
@@ -1010,16 +1023,23 @@ async def query_voucher_offers(
 
 
 async def load_active_vouchers_for_platforms(
-    session: AsyncSession, platforms: list[str]
+    session: AsyncSession,
+    platforms: list[str],
+    allowed_platforms: set[str] | None = None,
 ) -> list[VoucherOffer]:
-    if not platforms:
+    effective_platforms = (
+        [p for p in platforms if p in allowed_platforms]
+        if allowed_platforms is not None
+        else list(platforms)
+    )
+    if not effective_platforms:
         return []
     today_iso = _today_vn_iso()
     rows = (
         await session.scalars(
             select(VoucherOffer).where(
                 VoucherOffer.active.is_(True),
-                VoucherOffer.platform.in_(platforms),
+                VoucherOffer.platform.in_(effective_platforms),
                 _not_expired_clause(today_iso),
             )
         )
@@ -1029,8 +1049,14 @@ async def load_active_vouchers_for_platforms(
 
 async def count_active_vouchers_by_platform(
     session: AsyncSession,
+    allowed_platforms: set[str] | None = None,
 ) -> tuple[dict[str, int], datetime | None]:
+    if allowed_platforms is not None and not allowed_platforms:
+        return {}, None
     today_iso = _today_vn_iso()
+    filters = [VoucherOffer.active.is_(True), _not_expired_clause(today_iso)]
+    if allowed_platforms is not None:
+        filters.append(VoucherOffer.platform.in_(sorted(allowed_platforms)))
     rows = (
         await session.execute(
             select(
@@ -1038,7 +1064,7 @@ async def count_active_vouchers_by_platform(
                 func.count(VoucherOffer.id).label("cnt"),
                 func.max(VoucherOffer.synced_at).label("last_sync"),
             )
-            .where(VoucherOffer.active.is_(True), _not_expired_clause(today_iso))
+            .where(*filters)
             .group_by(VoucherOffer.platform)
         )
     ).all()
@@ -1121,6 +1147,17 @@ async def load_approved_campaigns(session: AsyncSession) -> list[AffiliateCampai
         )
     ).all()
     return list(rows)
+
+
+async def resolve_approved_voucher_platforms(
+    session: AsyncSession, settings: Settings
+) -> set[str]:
+    """Return marketplace/retailer platforms approved for public voucher surfacing."""
+    approved_campaigns = await load_approved_campaigns(session)
+    approved = {c.platform for c in approved_campaigns if c.platform != "other"}
+    if getattr(settings, "shopee_direct_configured", False):
+        approved.add("shopee")
+    return approved
 
 
 async def discover_accesstrade_pub_id(
@@ -1531,12 +1568,25 @@ async def select_diverse_vouchers_for_roundup(
     platform: str | None = None,
     limit: int = 6,
     max_per_shop: int = 1,
+    allowed_platforms: set[str] | None = None,
 ) -> list[VoucherOffer]:
     """Select active high-value vouchers capped per shop so roundups stay diverse."""
+    if allowed_platforms is not None and not allowed_platforms:
+        return []
+    if (
+        platform
+        and platform != "ALL"
+        and allowed_platforms is not None
+        and platform not in allowed_platforms
+    ):
+        return []
     today_iso = _today_vn_iso()
+    filters = [VoucherOffer.active.is_(True), _not_expired_clause(today_iso)]
+    if allowed_platforms is not None:
+        filters.append(VoucherOffer.platform.in_(sorted(allowed_platforms)))
     stmt = (
         select(VoucherOffer)
-        .where(VoucherOffer.active.is_(True), _not_expired_clause(today_iso))
+        .where(*filters)
         .order_by(VoucherOffer.synced_at.desc(), VoucherOffer.id.desc())
         .limit(150)
     )

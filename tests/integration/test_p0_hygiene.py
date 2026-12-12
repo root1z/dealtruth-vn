@@ -21,9 +21,10 @@ from dealtruth.db.schema import (
     SkuDealSnapshot,
     TrackedListing,
     TrackedSku,
+    VoucherOffer,
 )
 from dealtruth.engine.models import Platform
-from dealtruth.notifier.telegram import handle_telegram_bot_text
+from dealtruth.notifier.telegram import handle_telegram_bot_rich, handle_telegram_bot_text
 
 _GO_REL_RE = re.compile(r"^/go/[0-9a-f]{12}$")
 _GO_ABS_RE = re.compile(r"^https://dealtruth\.vn/go/[0-9a-f]{12}$")
@@ -640,5 +641,330 @@ def test_p0_1_resolve_url_shopee_graphql_and_datafeed_do_not_downgrade(
                     assert tracked_long["long"].startswith("https://dealtruth.vn/go/")
 
             asyncio.run(_check_rank())
+    finally:
+        get_settings.cache_clear()
+
+
+def test_p0_2_unapproved_shopee_tiki_vouchers_hidden_across_all_4_public_surfaces(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setenv("ACCESSTRADE_PUB_ID", "5072843838151560533")
+    monkeypatch.setenv("SHOPEE_AFF_APP_ID", "")
+    monkeypatch.setenv("SHOPEE_AFF_SECRET", "")
+    monkeypatch.setenv("ACCESSTRADE_API_KEY", "")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "")
+    get_settings.cache_clear()
+    routes.click_deduplicator.reset()
+
+    async def empty_live(*args, **kwargs):
+        return []
+
+    async def fake_tiki_search(
+        query: str, limit: int = 3, category: str = "tech_appliance", enrich_top: int = 0
+    ):
+        return [
+            DiscoveredProduct(
+                platform=Platform.TIKI,
+                platform_item_id="274775148",
+                title="Tai nghe Sony WH-1000XM5",
+                url="https://tiki.vn/tai-nghe-sony-wh-1000xm5-p274775148.html",
+                shop_name="Tiki Trading",
+                is_official_mall=True,
+                selling_price_vnd=5_890_000,
+                original_price_vnd=7_990_000,
+                discount_rate_pct=26,
+                rating_average=4.9,
+                quantity_sold=120,
+                thumbnail_url="",
+                category=category,
+            )
+        ]
+
+    async def fake_resolve(url: str, client=None) -> str:
+        return url
+
+    async def fake_none(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(routes, "search_tiki_catalog", empty_live)
+    monkeypatch.setattr(routes, "search_fptshop_catalog", empty_live)
+    monkeypatch.setattr(routes, "search_lazada_catalog", empty_live)
+    monkeypatch.setattr(routes, "resolve_commerce_url", fake_resolve)
+    monkeypatch.setattr(routes, "fetch_shopee_offer_by_item", fake_none)
+    monkeypatch.setattr(routes, "fetch_accesstrade_shopee_datafeed_item", fake_none)
+    monkeypatch.setattr(discovery_mod, "search_tiki_catalog", fake_tiki_search)
+    monkeypatch.setattr(discovery_mod, "search_lazada_catalog", empty_live)
+
+    headers = {"Authorization": "Bearer secret-test-token"}
+    try:
+        with _make_client(tmp_path, "p0_2_vouchers.db") as client:
+            async def _seed_initial() -> None:
+                future = (datetime.now(UTC) + timedelta(days=10)).date().isoformat()
+                now_utc = datetime.now(UTC)
+                async with client.app.state.session_factory() as s:
+                    s.add(
+                        AffiliateCampaign(
+                            campaign_id="6259155740535091857",
+                            merchant="cellphones_cps",
+                            platform="cellphones",
+                            name="CellphoneS",
+                            domain="https://cellphones.com.vn/",
+                            approval="successful",
+                        )
+                    )
+                    s.add_all(
+                        [
+                            VoucherOffer(
+                                external_id="p02-shp-150k",
+                                source="accesstrade",
+                                platform="shopee",
+                                scope="shop_public",
+                                shop_name="Sony Official Store",
+                                shop_name_norm="sony official store",
+                                coupon_code="SHP150K",
+                                title="[Sony Official Store] Giảm 150.000đ",
+                                discount_type="fixed_vnd",
+                                discount_value=150_000.0,
+                                max_discount_vnd=150_000,
+                                min_spend_vnd=1_000_000,
+                                category_hint="tech_appliance",
+                                link="https://shopee.vn",
+                                aff_link="",
+                                end_time=future,
+                                active=True,
+                                synced_at=now_utc,
+                            ),
+                            VoucherOffer(
+                                external_id="p02-tiki-100k",
+                                source="accesstrade",
+                                platform="tiki",
+                                scope="shop_public",
+                                shop_name="Tiki Trading",
+                                shop_name_norm="tiki trading",
+                                coupon_code="TIKI100K",
+                                title="[Tiki Trading] Giảm 100.000đ",
+                                discount_type="fixed_vnd",
+                                discount_value=100_000.0,
+                                max_discount_vnd=100_000,
+                                min_spend_vnd=500_000,
+                                category_hint="tech_appliance",
+                                link="https://tiki.vn",
+                                aff_link="",
+                                end_time=future,
+                                active=True,
+                                synced_at=now_utc,
+                            ),
+                            VoucherOffer(
+                                external_id="p02-cps-200k",
+                                source="accesstrade",
+                                platform="cellphones",
+                                scope="platform_public",
+                                shop_name="CellphoneS",
+                                shop_name_norm="cellphones",
+                                coupon_code="CPS200K",
+                                title="[CellphoneS] Giảm 200.000đ",
+                                discount_type="fixed_vnd",
+                                discount_value=200_000.0,
+                                max_discount_vnd=200_000,
+                                min_spend_vnd=1_000_000,
+                                category_hint="tech_appliance",
+                                link="https://cellphones.com.vn",
+                                aff_link="",
+                                end_time=future,
+                                active=True,
+                                synced_at=now_utc,
+                            ),
+                        ]
+                    )
+                    await s.commit()
+
+            asyncio.run(_seed_initial())
+
+            # 1) Public GET /api/v1/vouchers hides unapproved Shopee/Tiki
+            v_pub = client.get("/api/v1/vouchers")
+            assert v_pub.status_code == 200
+            v_pub_body = v_pub.json()
+            assert v_pub_body["by_platform"] == {"cellphones": 1}
+            assert v_pub_body["total_active"] == 1
+            assert [it["platform"] for it in v_pub_body["items"]] == ["cellphones"]
+            assert "shopee" not in v_pub_body["by_platform"]
+            assert "tiki" not in v_pub_body["by_platform"]
+
+            # 1b) include_unapproved=true requires valid Bearer token and returns all 3 platforms for /ops
+            assert client.get("/api/v1/vouchers?include_unapproved=true").status_code == 401
+            assert (
+                client.get(
+                    "/api/v1/vouchers?include_unapproved=true",
+                    headers={"Authorization": "Bearer wrong-token"},
+                ).status_code
+                == 401
+            )
+            v_ops = client.get("/api/v1/vouchers?include_unapproved=true", headers=headers)
+            assert v_ops.status_code == 200
+            v_ops_body = v_ops.json()
+            assert v_ops_body["total_active"] == 3
+            assert set(v_ops_body["by_platform"].keys()) == {"cellphones", "shopee", "tiki"}
+
+            # 2) GET /api/v1/compare/live suppresses bridge_vouchers & unapproved vault_voucher_count
+            cmp_res = client.get("/api/v1/compare/live?q=Sony&platforms=cellphones,shopee,tiki")
+            assert cmp_res.status_code == 200
+            cmp_body = cmp_res.json()
+            assert cmp_body["bridge_vouchers"] == []
+            cmp_sums = {s["platform"]: s for s in cmp_body["platform_summaries"]}
+            assert cmp_sums["shopee"]["vault_voucher_count"] == 0
+            assert cmp_sums["tiki"]["vault_voucher_count"] == 0
+            assert cmp_sums["cellphones"]["vault_voucher_count"] == 1
+
+            # 3) POST /api/v1/discover/resolve-url hides unapproved Shopee vouchers
+            res_url = client.post(
+                "/api/v1/discover/resolve-url",
+                json={"url": "https://shopee.vn/product/277366270/12920723865"},
+            )
+            assert res_url.status_code == 200
+            assert res_url.json()["matched_vouchers"] == []
+
+            # 4) POST /api/v1/affiliate/broadcast-preview hides unapproved Shopee/Tiki vouchers
+            bcast = client.post(
+                "/api/v1/affiliate/broadcast-preview",
+                headers=headers,
+                json={"platform": "ALL", "deal_limit": 0, "voucher_limit": 6},
+            )
+            assert bcast.status_code == 200
+            bcast_html = bcast.json()["html_caption"]
+            assert "CPS200K" in bcast_html
+            assert "SHP150K" not in bcast_html
+            assert "TIKI100K" not in bcast_html
+
+            # 5) Telegram /ma & /tim respect approved platforms
+            async def _check_tg() -> tuple[str, str, str, str]:
+                settings = get_settings()
+                async with client.app.state.session_factory() as s:
+                    ma_shp = await handle_telegram_bot_text("/ma shopee", s, settings)
+                    ma_all = await handle_telegram_bot_text("/ma", s, settings)
+                    ma_rich_shp, _, _, _ = await handle_telegram_bot_rich("/ma shopee", s, settings)
+                    tim_sony = await handle_telegram_bot_text("/tim sony", s, settings)
+                    return ma_shp, ma_all, ma_rich_shp, tim_sony
+
+            ma_shp, ma_all, ma_rich_shp, tim_sony = asyncio.run(_check_tg())
+            assert "chưa mở chương trình đối tác chính thức" in ma_shp
+            assert "SHP150K" not in ma_shp
+            assert "chưa mở chương trình đối tác chính thức" in ma_rich_shp
+            assert "SHP150K" not in ma_rich_shp
+            assert "CPS200K" in ma_all
+            assert "SHP150K" not in ma_all
+            assert "TIKI100K" not in ma_all
+            assert "TIKI100K" not in tim_sony
+
+            # 6) Unlock via SHOPEE_AFF_APP_ID + SHOPEE_AFF_SECRET -> Shopee auto-reappears
+            monkeypatch.setenv("SHOPEE_AFF_APP_ID", "shp-app")
+            monkeypatch.setenv("SHOPEE_AFF_SECRET", "shp-sec")
+            get_settings.cache_clear()
+            v_direct = client.get("/api/v1/vouchers").json()
+            assert v_direct["by_platform"].get("shopee") == 1
+            assert "tiki" not in v_direct["by_platform"]
+            cmp_direct = client.get("/api/v1/compare/live?q=Sony&platforms=cellphones,shopee,tiki").json()
+            assert any(v["code"] == "SHP150K" for v in cmp_direct["bridge_vouchers"])
+
+            # 7) Clear direct config and approve via AffiliateCampaign -> Shopee auto-reappears again
+            monkeypatch.setenv("SHOPEE_AFF_APP_ID", "")
+            monkeypatch.setenv("SHOPEE_AFF_SECRET", "")
+            get_settings.cache_clear()
+
+            async def _approve_shopee_campaign() -> None:
+                async with client.app.state.session_factory() as s:
+                    s.add(
+                        AffiliateCampaign(
+                            campaign_id="shopee-at-approved",
+                            merchant="shopee",
+                            platform="shopee",
+                            name="Shopee",
+                            domain="https://shopee.vn/",
+                            approval="successful",
+                        )
+                    )
+                    await s.commit()
+
+            asyncio.run(_approve_shopee_campaign())
+
+            v_after = client.get("/api/v1/vouchers").json()
+            assert v_after["by_platform"].get("shopee") == 1
+            assert any(it["coupon_code"] == "SHP150K" for it in v_after["items"])
+            cmp_after = client.get("/api/v1/compare/live?q=Sony&platforms=cellphones,shopee,tiki").json()
+            assert any(v["code"] == "SHP150K" for v in cmp_after["bridge_vouchers"])
+            res_after = client.post(
+                "/api/v1/discover/resolve-url",
+                json={"url": "https://shopee.vn/product/277366270/12920723865"},
+            ).json()
+            assert any(v["code"] == "SHP150K" for v in res_after["matched_vouchers"])
+    finally:
+        get_settings.cache_clear()
+
+
+def test_p0_4_has_major_marketplace_approved_excludes_tiktok_web_only(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setenv("SHOPEE_AFF_APP_ID", "")
+    monkeypatch.setenv("SHOPEE_AFF_SECRET", "")
+    get_settings.cache_clear()
+    headers = {"Authorization": "Bearer secret-test-token"}
+
+    try:
+        with _make_client(tmp_path, "p0_4_viability.db") as client:
+            async def _seed_campaigns() -> None:
+                async with client.app.state.session_factory() as s:
+                    s.add_all(
+                        [
+                            AffiliateCampaign(
+                                campaign_id="6259155740535091857",
+                                merchant="cellphones_cps",
+                                platform="cellphones",
+                                name="CellphoneS",
+                                domain="https://cellphones.com.vn/",
+                                approval="successful",
+                            ),
+                            AffiliateCampaign(
+                                campaign_id="6648523843406889655",
+                                merchant="tiktok_cps",
+                                platform="tiktok_shop",
+                                name="TIKTOK SHOP CPS",
+                                domain="https://www.tiktok.com/",
+                                approval="successful",
+                            ),
+                        ]
+                    )
+                    await s.commit()
+
+            asyncio.run(_seed_campaigns())
+
+            resp1 = client.get("/api/v1/research/affiliate-viability", headers=headers)
+            assert resp1.status_code == 200
+            audit1 = resp1.json()["live_audit"]
+            assert audit1["has_major_marketplace_approved"] is False
+            assert audit1["cellphones_cps_approved"] is True
+            assert audit1["tiktok_web_only_approved"] is True
+            assert audit1["tiktok_native_cart_ready"] is False
+            assert audit1["shopee_direct_approved"] is False
+
+            async def _approve_shopee() -> None:
+                async with client.app.state.session_factory() as s:
+                    s.add(
+                        AffiliateCampaign(
+                            campaign_id="shopee-at-approved",
+                            merchant="shopee",
+                            platform="shopee",
+                            name="Shopee",
+                            domain="https://shopee.vn/",
+                            approval="successful",
+                        )
+                    )
+                    await s.commit()
+
+            asyncio.run(_approve_shopee())
+
+            resp2 = client.get("/api/v1/research/affiliate-viability", headers=headers)
+            assert resp2.status_code == 200
+            audit2 = resp2.json()["live_audit"]
+            assert audit2["has_major_marketplace_approved"] is True
+            assert audit2["shopee_direct_approved"] is True
     finally:
         get_settings.cache_clear()

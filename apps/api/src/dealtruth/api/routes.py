@@ -142,6 +142,7 @@ from dealtruth.db.repository import (
     record_click_hit,
     record_dead_letter,
     record_observation_interval,
+    resolve_approved_voucher_platforms,
     save_alert_event,
     select_diverse_vouchers_for_roundup,
     upsert_affiliate_campaigns,
@@ -1252,8 +1253,12 @@ async def get_affiliate_viability_report(
             "approved_campaigns_total": len(campaigns),
             "missing_major_platforms": missing_major,
             "has_major_marketplace_approved": any(
-                p in approved_set for p in ("shopee", "tiktok_shop", "lazada")
+                p in approved_set for p in ("shopee", "lazada")
             ),
+            "cellphones_cps_approved": "cellphones" in approved_set,
+            "shopee_direct_approved": "shopee" in approved_set,
+            "tiktok_web_only_approved": "tiktok_shop" in approved_set,
+            "tiktok_native_cart_ready": False,
             "shopee_tiktok_tracked_share_pct": (
                 round(100.0 * shopee_tiktok_count / total_listings, 1) if total_listings > 0 else 0.0
             ),
@@ -1695,7 +1700,10 @@ async def resolve_discover_url(
 
     settings = get_settings()
     pub_id, best_camps = await _load_aff_context(session)
-    active_vouchers = await load_active_vouchers_for_platforms(session, [plat.value])
+    approved_voucher_plats = await resolve_approved_voucher_platforms(session, settings)
+    active_vouchers = await load_active_vouchers_for_platforms(
+        session, [plat.value], allowed_platforms=approved_voucher_plats
+    )
     resolve_spec = _build_tracked_click_spec(
         key="resolve",
         target_url=clean_url,
@@ -2615,10 +2623,16 @@ async def compare_live_across_platforms(
 
     capped_limit = max(1, min(limit_per_platform, 16))
     fetch_limit = min(16, max(capped_limit, 14))
+    settings = get_settings()
     tracked_keys = await _load_active_tracked_keys(session)
+    approved_voucher_plats = await resolve_approved_voucher_platforms(session, settings)
     voucher_plats = sorted({*[p.value for p in selected_plats], Platform.SHOPEE.value})
-    active_vouchers = await load_active_vouchers_for_platforms(session, voucher_plats)
-    vault_counts, _ = await count_active_vouchers_by_platform(session)
+    active_vouchers = await load_active_vouchers_for_platforms(
+        session, voucher_plats, allowed_platforms=approved_voucher_plats
+    )
+    vault_counts, _ = await count_active_vouchers_by_platform(
+        session, allowed_platforms=approved_voucher_plats
+    )
     pub_id, best_camps = await _load_aff_context(session)
 
     local_plats = (Platform.CELLPHONES, Platform.TGDD)
@@ -2680,7 +2694,6 @@ async def compare_live_across_platforms(
                     schema_it.unit_price_vnd = round(eff / schema_it.pack_quantity)
             all_items.append(schema_it)
 
-    settings = get_settings()
     compare_specs: list[dict] = []
     for idx, schema_it in enumerate(all_items):
         spec = _build_tracked_click_spec(
@@ -2894,15 +2907,30 @@ def _voucher_to_schema(v: VoucherOffer) -> VoucherOfferItem:
 
 @router.get("/api/v1/vouchers", response_model=VoucherVaultResponse)
 async def list_voucher_vault(
+    request: Request,
     session: Annotated[AsyncSession, Depends(get_db_session)],
     platform: str | None = None,
     q: str | None = None,
     scope: str | None = None,
     limit: int = 80,
+    include_unapproved: bool = False,
+    authorization: Annotated[str | None, Header()] = None,
 ) -> VoucherVaultResponse:
+    if include_unapproved:
+        require_ingest_token(request, authorization)
     settings = get_settings()
-    by_platform, last_synced = await count_active_vouchers_by_platform(session)
-    rows = await query_voucher_offers(session, platform=platform, q=q, scope=scope, limit=limit)
+    allowed = None if include_unapproved else await resolve_approved_voucher_platforms(session, settings)
+    by_platform, last_synced = await count_active_vouchers_by_platform(
+        session, allowed_platforms=allowed
+    )
+    rows = await query_voucher_offers(
+        session,
+        platform=platform,
+        q=q,
+        scope=scope,
+        limit=limit,
+        allowed_platforms=allowed,
+    )
     return VoucherVaultResponse(
         total_active=sum(by_platform.values()),
         by_platform=by_platform,
@@ -3328,10 +3356,15 @@ async def preview_affiliate_broadcast(
 ) -> BroadcastPreviewResponse:
     settings = get_settings()
     pub_id, best_camps = await _load_aff_context(session)
+    approved_voucher_plats = await resolve_approved_voucher_platforms(session, settings)
     exp_group = (payload.experiment_group or "exp_audit_card").strip()[:64] or "exp_audit_card"
     plat_filter = None if payload.platform == "ALL" else payload.platform
     vouchers = await select_diverse_vouchers_for_roundup(
-        session, platform=plat_filter, limit=min(payload.voucher_limit, 6), max_per_shop=1
+        session,
+        platform=plat_filter,
+        limit=min(payload.voucher_limit, 6),
+        max_per_shop=1,
+        allowed_platforms=approved_voucher_plats,
     )
 
     genuine_deals: list[dict] = []
@@ -3566,7 +3599,7 @@ async def get_affiliate_orders(
         raise HTTPException(status_code=502, detail=f"Lỗi lấy đơn hàng ACCESSTRADE: {exc}") from exc
 
     click_stats = await get_affiliate_click_stats(session, recent_limit=50)
-    campaigns = await load_approved_campaigns(session)
+    approved_set = await resolve_approved_voucher_platforms(session, settings)
     total_clicks = int(click_stats["total_clicks"] or 0)
     approved_comm = int(report["approved_commission_vnd"])
     pending_comm = int(report["pending_commission_vnd"])
@@ -3581,7 +3614,7 @@ async def get_affiliate_orders(
     approval_rate_pct = round((approved_orders / decided) * 100.0, 1) if decided > 0 else (
         100.0 if total_orders > 0 else 0.0
     )
-    has_major = any(c.platform in ("shopee", "tiktok_shop", "lazada") for c in campaigns)
+    has_major = any(p in approved_set for p in ("shopee", "lazada"))
     gate_eval = evaluate_viability_gates(
         total_clicks=total_clicks,
         approved_epc_vnd=approved_epc,

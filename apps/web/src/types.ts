@@ -582,6 +582,10 @@ export interface AffiliateViabilityReport {
     approved_campaigns_total: number;
     missing_major_platforms: string[];
     has_major_marketplace_approved: boolean;
+    cellphones_cps_approved?: boolean;
+    shopee_direct_approved?: boolean;
+    tiktok_web_only_approved?: boolean;
+    tiktok_native_cart_ready?: boolean;
     shopee_tiktok_tracked_share_pct: number;
     total_links: number;
     total_clicks: number;

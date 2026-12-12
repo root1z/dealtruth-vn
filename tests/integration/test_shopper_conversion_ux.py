@@ -12,12 +12,32 @@ def test_voucher_vault_ranks_official_high_value_and_balances_platforms_without_
     app = create_app(database_url=f"sqlite+aiosqlite:///{db_file}")
 
     with TestClient(app) as client:
-        from dealtruth.db.schema import VoucherOffer
+        from dealtruth.db.schema import AffiliateCampaign, VoucherOffer
 
         async def _seed() -> None:
             future = (datetime.now(UTC) + timedelta(days=10)).date().isoformat()
             now_utc = datetime.now(UTC)
             async with client.app.state.session_factory() as s:
+                s.add_all(
+                    [
+                        AffiliateCampaign(
+                            campaign_id="camp-shopee-ux",
+                            merchant="shopee",
+                            platform="shopee",
+                            name="Shopee",
+                            domain="https://shopee.vn",
+                            approval="successful",
+                        ),
+                        AffiliateCampaign(
+                            campaign_id="camp-tiki-ux",
+                            merchant="tikivn",
+                            platform="tiki",
+                            name="Tiki",
+                            domain="https://tiki.vn",
+                            approval="successful",
+                        ),
+                    ]
+                )
                 rows = [
                     VoucherOffer(
                         external_id="shp-micro-newest",
@@ -205,13 +225,21 @@ def test_resolve_url_returns_shop_public_official_vouchers_and_consumer_clean_no
     monkeypatch.setattr(routes, "resolve_commerce_url", fake_resolve)
 
     with TestClient(app) as client:
-        from dealtruth.db.schema import VoucherOffer
+        from dealtruth.db.schema import AffiliateCampaign, VoucherOffer
 
         async def _seed_vouchers() -> None:
             future = (datetime.now(UTC) + timedelta(days=10)).date().isoformat()
             async with client.app.state.session_factory() as s:
                 s.add_all(
                     [
+                        AffiliateCampaign(
+                            campaign_id="camp-shopee-resolve",
+                            merchant="shopee",
+                            platform="shopee",
+                            name="Shopee",
+                            domain="https://shopee.vn",
+                            approval="successful",
+                        ),
                         VoucherOffer(
                             external_id="shp-pub-off",
                             source="accesstrade",
@@ -275,6 +303,7 @@ def test_compare_live_includes_local_cellphones_tgdd_decorates_search_urls_and_h
 
     with TestClient(app) as client:
         from dealtruth.db.schema import (
+            AffiliateCampaign,
             CanonicalProduct,
             SkuDealSnapshot,
             TrackedListing,
@@ -286,6 +315,16 @@ def test_compare_live_includes_local_cellphones_tgdd_decorates_search_urls_and_h
             now_utc = datetime.now(UTC)
             future = (now_utc + timedelta(days=10)).date().isoformat()
             async with client.app.state.session_factory() as s:
+                s.add(
+                    AffiliateCampaign(
+                        campaign_id="camp-shopee-cmp",
+                        merchant="shopee",
+                        platform="shopee",
+                        name="Shopee",
+                        domain="https://shopee.vn",
+                        approval="successful",
+                    )
+                )
                 canon = CanonicalProduct(
                     slug="sony-wh-1000xm5",
                     name="Sony WH-1000XM5",
