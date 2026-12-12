@@ -16,10 +16,11 @@ import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from pydantic import ValidationError
-from sqlalchemy import case, delete, func, or_, select, text, update
+from sqlalchemy import case, delete, func, literal, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealtruth.adapters.accesstrade import (
+    fetch_accesstrade_shopee_datafeed_item,
     fetch_accesstrade_vouchers,
     match_vouchers_for_product,
     parse_pasted_vouchers_text,
@@ -28,10 +29,15 @@ from dealtruth.adapters.affiliate import (
     build_deeplink_url,
     build_platform_readiness,
     convert_product_link_core,
+    detect_platform_from_host,
+    extract_product_slug_query,
     fetch_accesstrade_orders,
     fetch_approved_campaigns,
+    resolve_commerce_url,
     resolve_tracked_buy_link,
     select_best_campaigns_by_platform,
+    select_vouchers_without_price,
+    strip_tracking_query_params,
 )
 from dealtruth.adapters.backfill import parse_backfill_csv, parse_backfill_records
 from dealtruth.adapters.base import (
@@ -47,6 +53,7 @@ from dealtruth.adapters.discovery import (
     build_platform_search_url,
     filter_relevant_compare_items,
     infer_category_from_query,
+    normalize_vi_ascii,
     parse_product_url,
     search_fptshop_catalog,
     search_lazada_catalog,
@@ -54,6 +61,7 @@ from dealtruth.adapters.discovery import (
     select_primary_tiki_sku,
 )
 from dealtruth.adapters.retail_vn import RETAIL_HEADERS, fetch_retail_product
+from dealtruth.adapters.shopee_graphql import fetch_shopee_offer_by_item
 from dealtruth.adapters.tiki import TIKI_HEADERS, fetch_tiki_product
 from dealtruth.affiliate_economics import evaluate_viability_gates, run_affiliate_economics_model
 from dealtruth.api.schemas import (
@@ -92,6 +100,8 @@ from dealtruth.api.schemas import (
     SkuPollResponse,
     SnapshotIngestRequest,
     SnapshotIngestResponse,
+    UrlResolveRequest,
+    UrlResolveResponse,
     VoucherImportTextRequest,
     VoucherImportTextResponse,
     VoucherOfferItem,
@@ -383,6 +393,8 @@ async def ingest_snapshot(
         listing_obj.source_trust_score = trust_eval.source_confidence
         listing_obj.last_error_code = None
         listing_obj.consecutive_failures = 0
+        if listing_obj.last_polled_at is None or obs_ts > _ensure_utc(listing_obj.last_polled_at):
+            listing_obj.last_polled_at = obs_ts
 
     obs = PriceObservation(
         valid_from=obs_ts,
@@ -1595,6 +1607,322 @@ async def discover_products_search(
     return [_to_discovered_item_schema(it, tracked_keys) for it in items]
 
 
+@router.post("/api/v1/discover/resolve-url", response_model=UrlResolveResponse)
+async def resolve_discover_url(
+    payload: UrlResolveRequest,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> UrlResolveResponse:
+    """Resolve shortlinks safely, match local watchlist / live official feeds, and return vouchers."""
+    raw_input = payload.url.strip()
+    try:
+        resolved_url = await resolve_commerce_url(raw_input)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    parsed = None
+    try:
+        parsed = parse_product_url(resolved_url)
+    except ValueError:
+        detected = detect_platform_from_host(resolved_url)
+        if not detected:
+            raise HTTPException(
+                status_code=400,
+                detail="Liên kết chưa thuộc các sàn hỗ trợ (Shopee, Tiki, Lazada, TikTok, TGDĐ, CellphoneS, FPT Shop).",
+            ) from None
+        plat = Platform(detected)
+        platform_item_id = ""
+        clean_url = strip_tracking_query_params(resolved_url)
+    else:
+        plat = parsed.platform
+        platform_item_id = parsed.platform_item_id
+        clean_url = strip_tracking_query_params(parsed.normalized_url)
+
+    shop_id, item_id = (
+        platform_item_id.split(".", 1)
+        if "." in platform_item_id
+        else ("", platform_item_id)
+    )
+    plat_label = _PLATFORM_DISPLAY_LABELS.get(plat, plat.value)
+    slug_title = extract_product_slug_query(resolved_url)
+
+    pub_id, best_camps = await _load_aff_context(session)
+    active_vouchers = await load_active_vouchers_for_platforms(session, [plat.value])
+    aff_url = _decorate_affiliate_url(clean_url, plat.value, pub_id, best_camps, "url_lookup")
+
+    # 1) Check existing active watchlist SKU first
+    if platform_item_id:
+        if plat == Platform.SHOPEE and item_id:
+            id_filter = or_(
+                TrackedListing.platform_item_id == platform_item_id,
+                TrackedListing.platform_item_id == item_id,
+                TrackedListing.platform_item_id.like(f"%.{item_id}"),
+            )
+        else:
+            id_filter = TrackedListing.platform_item_id == platform_item_id
+
+        sku_order = (
+            case((TrackedSku.platform_sku_id == parsed.platform_sku_id, 0), else_=1)
+            if parsed and parsed.platform_sku_id
+            else literal(0)
+        )
+        db_row = (
+            await session.execute(
+                select(
+                    TrackedSku.id.label("sku_id"),
+                    TrackedListing.title,
+                    TrackedListing.shop_name,
+                    TrackedListing.thumbnail_url,
+                    CanonicalProduct.category,
+                )
+                .join(TrackedListing, TrackedListing.id == TrackedSku.listing_id)
+                .outerjoin(CanonicalProduct, CanonicalProduct.id == TrackedListing.canonical_product_id)
+                .where(
+                    TrackedListing.platform == plat.value,
+                    TrackedSku.watch_active.is_(True),
+                    id_filter,
+                )
+                .order_by(sku_order.asc(), TrackedSku.id.desc())
+                .limit(1)
+            )
+        ).first()
+
+        if db_row is not None:
+            snap_row = (
+                await session.execute(
+                    select(
+                        SkuDealSnapshot.selling_price_vnd,
+                        SkuDealSnapshot.original_price_vnd,
+                        SkuDealSnapshot.effective_public_price_vnd,
+                    ).where(SkuDealSnapshot.sku_id == db_row.sku_id)
+                )
+            ).first()
+            if snap_row is None:
+                snap_row = (
+                    await session.execute(
+                        select(
+                            PriceInterval.selling_price_vnd,
+                            PriceInterval.original_price_vnd,
+                            PriceInterval.effective_public_price_vnd,
+                        )
+                        .where(PriceInterval.sku_id == db_row.sku_id)
+                        .order_by(PriceInterval.last_confirmed_at.desc(), PriceInterval.id.desc())
+                        .limit(1)
+                    )
+                ).first()
+
+            sell_vnd = int(snap_row.selling_price_vnd) if snap_row and snap_row.selling_price_vnd else None
+            orig_vnd = int(snap_row.original_price_vnd) if snap_row and snap_row.original_price_vnd else None
+            eff_db = (
+                int(snap_row.effective_public_price_vnd)
+                if snap_row and snap_row.effective_public_price_vnd
+                else sell_vnd
+            )
+            raw_title = (db_row.title or "").strip()
+            has_real_title = bool(raw_title and raw_title not in (platform_item_id, item_id))
+            resolved_title = raw_title if has_real_title else slug_title
+
+            if sell_vnd is not None or resolved_title:
+                cat = db_row.category or (infer_category_from_query(resolved_title) if resolved_title else "all")
+                if sell_vnd and sell_vnd > 0:
+                    matched_dicts, best_cash = match_vouchers_for_product(
+                        plat.value, db_row.shop_name or "", sell_vnd, cat, active_vouchers
+                    )
+                    eff_vnd = (
+                        max(0, min(eff_db or sell_vnd, max(0, sell_vnd - best_cash)))
+                        if best_cash > 0
+                        else (eff_db or sell_vnd)
+                    )
+                    disc_vnd = max(0, sell_vnd - eff_vnd)
+                else:
+                    cand_vouchers = (
+                        active_vouchers
+                        if db_row.shop_name
+                        else [v for v in active_vouchers if v.scope != "shop_public"]
+                    )
+                    matched_dicts = select_vouchers_without_price(
+                        plat.value, db_row.shop_name or "", cat, cand_vouchers, limit=4
+                    )
+                    eff_vnd = None
+                    disc_vnd = 0
+                return UrlResolveResponse(
+                    input_url=raw_input,
+                    resolved_url=resolved_url,
+                    clean_url=clean_url,
+                    platform=plat,
+                    platform_label=plat_label,
+                    shop_id=shop_id,
+                    item_id=item_id,
+                    platform_item_id=platform_item_id,
+                    resolution_status="matched_watchlist",
+                    matched_sku_id=int(db_row.sku_id),
+                    title=resolved_title,
+                    shop_name=db_row.shop_name or plat_label,
+                    thumbnail_url=db_row.thumbnail_url or "",
+                    selling_price_vnd=sell_vnd,
+                    original_price_vnd=orig_vnd,
+                    voucher_discount_vnd=disc_vnd,
+                    effective_price_vnd=eff_vnd,
+                    affiliate_url=aff_url,
+                    suggested_query=resolved_title,
+                    note_vi=f"Đã tìm thấy sản phẩm trong sổ theo dõi {plat_label}.",
+                    matched_vouchers=[MatchedVoucherHint(**h) for h in matched_dicts],
+                )
+
+    # 2) Live worker fetch for Tiki & VN retail chains (JSON/HTML sanctioned paths)
+    if plat in (Platform.TIKI, Platform.CELLPHONES, Platform.FPTSHOP, Platform.TGDD) and platform_item_id:
+        try:
+            res = await _fetch_platform_product(plat, platform_item_id, clean_url)
+        except Exception:  # noqa: BLE001
+            res = AdapterFetchResult(status=FetchStatus.HTTP_ERROR)
+        if res.status == FetchStatus.OK and res.skus:
+            chosen = (
+                select_primary_tiki_sku(res.skus, parsed.platform_sku_id if parsed else None)
+                if plat == Platform.TIKI
+                else res.skus[0]
+            )
+            sell_vnd = chosen.observation.selling_price_vnd
+            orig_vnd = max(chosen.observation.original_price_vnd, sell_vnd)
+            eff_base = calculate_price_layers(chosen.observation).effective_public_price_vnd
+            cat = infer_category_from_query(chosen.title)
+            matched_dicts, best_cash = match_vouchers_for_product(
+                plat.value, chosen.shop_name, sell_vnd, cat, active_vouchers
+            )
+            eff_vnd = max(0, min(eff_base, max(0, sell_vnd - best_cash))) if best_cash > 0 else eff_base
+            disc_vnd = max(0, sell_vnd - eff_vnd)
+            return UrlResolveResponse(
+                input_url=raw_input,
+                resolved_url=resolved_url,
+                clean_url=clean_url,
+                platform=plat,
+                platform_label=plat_label,
+                shop_id=shop_id,
+                item_id=item_id,
+                platform_item_id=platform_item_id,
+                resolution_status="fetched_live",
+                title=chosen.title,
+                shop_name=chosen.shop_name or plat_label,
+                thumbnail_url=chosen.thumbnail_url or "",
+                selling_price_vnd=sell_vnd,
+                original_price_vnd=orig_vnd,
+                voucher_discount_vnd=disc_vnd,
+                effective_price_vnd=eff_vnd,
+                affiliate_url=aff_url,
+                suggested_query=chosen.title,
+                note_vi=f"Đã lấy giá công khai mới nhất từ {plat_label}.",
+                matched_vouchers=[MatchedVoucherHint(**h) for h in matched_dicts],
+            )
+
+    # 3) Official Shopee API lookup only (GraphQL productOfferV2 or AccessTrade /v1/datafeeds)
+    if plat == Platform.SHOPEE and platform_item_id:
+        settings = get_settings()
+        api_item: dict | None = None
+        if settings.shopee_direct_configured:
+            gql_res = await fetch_shopee_offer_by_item(
+                settings.shopee_aff_app_id,
+                settings.shopee_aff_secret,
+                platform_item_id,
+            )
+            if gql_res and gql_res.get("product_name") and (gql_res.get("price_min_vnd") or 0) > 0:
+                api_item = {
+                    "title": str(gql_res["product_name"]),
+                    "shop_name": str(gql_res.get("shop_name") or "Shopee"),
+                    "thumbnail_url": str(gql_res.get("image_url") or ""),
+                    "selling_price_vnd": int(gql_res["price_min_vnd"]),
+                    "original_price_vnd": int(gql_res["price_min_vnd"]),
+                    "affiliate_url": str(gql_res.get("offer_link") or "") or aff_url,
+                }
+        elif settings.accesstrade_api_key.strip():
+            at_res = await fetch_accesstrade_shopee_datafeed_item(
+                settings.accesstrade_api_key, platform_item_id
+            )
+            if at_res and at_res.get("title") and (at_res.get("selling_price_vnd") or 0) > 0:
+                api_item = {
+                    "title": str(at_res["title"]),
+                    "shop_name": "Shopee",
+                    "thumbnail_url": str(at_res.get("thumbnail_url") or ""),
+                    "selling_price_vnd": int(at_res["selling_price_vnd"]),
+                    "original_price_vnd": int(at_res.get("original_price_vnd") or at_res["selling_price_vnd"]),
+                    "affiliate_url": str(at_res.get("aff_link") or "") or aff_url,
+                }
+
+        if api_item is not None:
+            sell_vnd = api_item["selling_price_vnd"]
+            cat = infer_category_from_query(api_item["title"])
+            matched_dicts, best_cash = match_vouchers_for_product(
+                plat.value, api_item["shop_name"], sell_vnd, cat, active_vouchers
+            )
+            eff_vnd = max(0, sell_vnd - best_cash)
+            return UrlResolveResponse(
+                input_url=raw_input,
+                resolved_url=resolved_url,
+                clean_url=clean_url,
+                platform=plat,
+                platform_label=plat_label,
+                shop_id=shop_id,
+                item_id=item_id,
+                platform_item_id=platform_item_id,
+                resolution_status="fetched_live",
+                title=api_item["title"],
+                shop_name=api_item["shop_name"],
+                thumbnail_url=api_item["thumbnail_url"],
+                selling_price_vnd=sell_vnd,
+                original_price_vnd=api_item["original_price_vnd"],
+                voucher_discount_vnd=best_cash,
+                effective_price_vnd=eff_vnd,
+                affiliate_url=api_item["affiliate_url"],
+                suggested_query=api_item["title"],
+                note_vi="Đã lấy thông tin sản phẩm qua API chính thức của Shopee / AccessTrade.",
+                matched_vouchers=[MatchedVoucherHint(**h) for h in matched_dicts],
+            )
+
+    # 4) Fallback: match platform-wide vouchers (or Official/high-value shop vouchers if none) + slug keywords
+    pub_vouchers = [v for v in active_vouchers if v.scope != "shop_public"]
+    fallback_pool = pub_vouchers if pub_vouchers else active_vouchers
+    fb_cat = infer_category_from_query(slug_title) if slug_title else "all"
+    matched_dicts = select_vouchers_without_price(
+        plat.value, "", fb_cat, fallback_pool, limit=4
+    )
+
+    if slug_title:
+        return UrlResolveResponse(
+            input_url=raw_input,
+            resolved_url=resolved_url,
+            clean_url=clean_url,
+            platform=plat,
+            platform_label=plat_label,
+            shop_id=shop_id,
+            item_id=item_id,
+            platform_item_id=platform_item_id,
+            resolution_status="resolved_slug_only",
+            title=slug_title,
+            affiliate_url=aff_url,
+            suggested_query=slug_title,
+            note_vi=f"Đã trích xuất tên sản phẩm từ link {plat_label}; có thể quét giá đối chiếu ngay.",
+            matched_vouchers=[MatchedVoucherHint(**h) for h in matched_dicts],
+        )
+
+    return UrlResolveResponse(
+        input_url=raw_input,
+        resolved_url=resolved_url,
+        clean_url=clean_url,
+        platform=plat,
+        platform_label=plat_label,
+        shop_id=shop_id,
+        item_id=item_id,
+        platform_item_id=platform_item_id,
+        resolution_status="resolved_id_only",
+        title="",
+        affiliate_url=aff_url,
+        suggested_query="",
+        note_vi=(
+            f"Link rút gọn của {plat_label} không đính kèm sẵn tên sản phẩm. Bạn có thể chép mã giảm gợi ý "
+            f"bên dưới rồi mở xem trên {plat_label}, hoặc gõ 2–3 chữ tên món để dò xem Tiki, FPT Shop, "
+            "CellphoneS có rẻ hơn không."
+        ),
+        matched_vouchers=[MatchedVoucherHint(**h) for h in matched_dicts],
+    )
+
+
 @router.post("/api/v1/watchlist/from-url", response_model=WatchlistFromUrlResponse)
 async def add_watchlist_from_url(
     payload: WatchlistFromUrlRequest,
@@ -1602,15 +1930,20 @@ async def add_watchlist_from_url(
     _: Annotated[None, Depends(require_ingest_token)],
 ) -> WatchlistFromUrlResponse:
     try:
-        parsed = parse_product_url(payload.url)
+        resolved_url = await resolve_commerce_url(payload.url)
+        parsed = parse_product_url(resolved_url)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    clean_url = strip_tracking_query_params(parsed.normalized_url)
+    fallback_title = (
+        payload.title or extract_product_slug_query(resolved_url) or parsed.platform_item_id
+    )[:512]
     canon_slug = (payload.canonical_slug or f"{parsed.platform.value}-{parsed.platform_item_id}")[:120]
     canonical_id = await upsert_canonical_product(
         session,
         slug=canon_slug,
-        name=(payload.title or parsed.platform_item_id)[:255],
+        name=fallback_title[:255],
         brand="Generic",
         model_code=canon_slug.upper()[:100],
         category=payload.category,
@@ -1621,7 +1954,7 @@ async def add_watchlist_from_url(
     sku_id: int
 
     if parsed.poll_mode == "worker_24x7" and payload.fetch_now:
-        res = await _fetch_platform_product(parsed.platform, parsed.platform_item_id, parsed.normalized_url)
+        res = await _fetch_platform_product(parsed.platform, parsed.platform_item_id, clean_url)
         if res.status == FetchStatus.OK and res.skus:
             chosen = (
                 select_primary_tiki_sku(res.skus, parsed.platform_sku_id)
@@ -1647,8 +1980,8 @@ async def add_watchlist_from_url(
                 session,
                 platform=parsed.platform.value,
                 platform_item_id=parsed.platform_item_id,
-                url=parsed.normalized_url,
-                title=(payload.title or parsed.platform_item_id)[:512],
+                url=clean_url,
+                title=fallback_title,
                 poll_mode="needs_extension_capture" if res.status == FetchStatus.WAF_BLOCKED else parsed.poll_mode,
                 canonical_product_id=canonical_id,
                 platform_sku_id=parsed.platform_sku_id or "default",
@@ -1666,7 +1999,7 @@ async def add_watchlist_from_url(
                 source="from_url_fetch",
                 platform=parsed.platform.value,
                 error_reason=res.error_message or f"Fetch failed: {res.status.value}",
-                raw_payload=res.raw_snippet or parsed.normalized_url,
+                raw_payload=res.raw_snippet or clean_url,
             )
             fetch_status = res.status.value
             fetch_message = res.error_message or "Không cào được ngay; đã lưu Watchlist để worker thử lại."
@@ -1675,8 +2008,8 @@ async def add_watchlist_from_url(
             session,
             platform=parsed.platform.value,
             platform_item_id=parsed.platform_item_id,
-            url=parsed.normalized_url,
-            title=(payload.title or parsed.platform_item_id)[:512],
+            url=clean_url,
+            title=fallback_title,
             poll_mode=parsed.poll_mode,
             canonical_product_id=canonical_id,
             platform_sku_id=parsed.platform_sku_id or "default",
@@ -1966,6 +2299,122 @@ _PLATFORM_DISPLAY_LABELS: dict[Platform, str] = {
 }
 
 
+async def _search_local_watchlist_compare(
+    session: AsyncSession,
+    plat: Platform,
+    query: str,
+    limit: int,
+) -> tuple[PlatformCompareSummary, list[DiscoveredProduct]]:
+    search_url = build_platform_search_url(plat, query)
+    label = _PLATFORM_DISPLAY_LABELS.get(plat, plat.value)
+    norm_q = normalize_vi_ascii(query)
+    tokens = [t for t in re.findall(r"[a-z0-9]+", norm_q) if len(t) >= 2]
+    if not tokens:
+        tokens = re.findall(r"[a-z0-9]+", norm_q)
+    if not tokens:
+        return (
+            PlatformCompareSummary(
+                platform=plat,
+                label=label,
+                status="empty",
+                search_url=search_url,
+                note_vi=f"Chưa có mẫu này trong danh mục theo dõi {label}; bấm để tìm trực tiếp tại cửa hàng.",
+            ),
+            [],
+        )
+
+    rows = (
+        await session.execute(
+            select(
+                TrackedListing.platform_item_id,
+                TrackedListing.title,
+                TrackedListing.url,
+                TrackedListing.shop_name,
+                TrackedListing.is_official_mall,
+                TrackedListing.thumbnail_url,
+                CanonicalProduct.category,
+                SkuDealSnapshot.selling_price_vnd,
+                SkuDealSnapshot.original_price_vnd,
+                SkuDealSnapshot.effective_public_price_vnd,
+            )
+            .join(TrackedSku, TrackedSku.listing_id == TrackedListing.id)
+            .join(SkuDealSnapshot, SkuDealSnapshot.sku_id == TrackedSku.id)
+            .outerjoin(CanonicalProduct, CanonicalProduct.id == TrackedListing.canonical_product_id)
+            .where(
+                TrackedListing.platform == plat.value,
+                TrackedSku.watch_active.is_(True),
+                SkuDealSnapshot.selling_price_vnd > 0,
+            )
+            .order_by(SkuDealSnapshot.effective_public_price_vnd.asc())
+        )
+    ).all()
+
+    matched: list[DiscoveredProduct] = []
+    seen_item_ids: set[str] = set()
+    for r in rows:
+        if r.platform_item_id in seen_item_ids:
+            continue
+        norm_title = normalize_vi_ascii(r.title or "")
+        title_tokens = set(re.findall(r"[a-z0-9]+", norm_title))
+        if tokens and not all(tok in title_tokens or tok in norm_title for tok in tokens):
+            continue
+        seen_item_ids.add(r.platform_item_id)
+        sell = int(r.selling_price_vnd)
+        orig = max(int(r.original_price_vnd or sell), sell)
+        eff = max(0, min(sell, int(r.effective_public_price_vnd or sell)))
+        disc_pct = round((orig - eff) * 100 / orig) if orig > eff else 0
+        matched.append(
+            DiscoveredProduct(
+                platform=plat,
+                platform_item_id=r.platform_item_id,
+                title=r.title,
+                url=r.url,
+                shop_name=r.shop_name or label,
+                is_official_mall=bool(r.is_official_mall),
+                selling_price_vnd=sell,
+                original_price_vnd=orig,
+                discount_rate_pct=disc_pct,
+                rating_average=0.0,
+                quantity_sold=0,
+                thumbnail_url=r.thumbnail_url or "",
+                category=str(r.category or "tech_appliance"),
+                promo_badges=("Chính hãng",) if r.is_official_mall else (),
+                voucher_discount_vnd=max(0, sell - eff),
+                effective_price_vnd=eff,
+            )
+        )
+        if len(matched) >= limit:
+            break
+
+    if not matched:
+        return (
+            PlatformCompareSummary(
+                platform=plat,
+                label=label,
+                status="empty",
+                search_url=search_url,
+                note_vi=f"Chưa có mẫu này trong danh mục theo dõi {label}; bấm để tìm trực tiếp tại cửa hàng.",
+            ),
+            [],
+        )
+
+    eff_prices = sorted(it.effective_price_vnd for it in matched)
+    return (
+        PlatformCompareSummary(
+            platform=plat,
+            label=label,
+            status="ok",
+            count=len(matched),
+            min_price_vnd=eff_prices[0],
+            median_price_vnd=round(median(eff_prices)),
+            mall_count=sum(1 for it in matched if it.is_official_mall),
+            search_url=search_url,
+            note_vi="Giá công khai chính hãng từ hệ thống theo dõi định kỳ.",
+        ),
+        matched,
+    )
+
+
 async def _crawl_one_platform_compare(
     plat: Platform,
     query: str,
@@ -1982,7 +2431,7 @@ async def _crawl_one_platform_compare(
                 label=label,
                 status="extension_required",
                 search_url=search_url,
-                note_vi="Chặn bot ẩn danh từ server; mở link tìm kiếm trên Chrome cài Extension để lấy giá & voucher.",
+                note_vi="Mở trực tiếp kết quả tìm kiếm kèm kho mã giảm để xem giá thực tế trên sàn.",
             ),
             [],
         )
@@ -1994,7 +2443,7 @@ async def _crawl_one_platform_compare(
                 label=label,
                 status="direct_url_only",
                 search_url=search_url,
-                note_vi="Trang tìm kiếm render JS; mở link tìm sản phẩm rồi dán URL vào 'Theo dõi mới' để cào trực tiếp.",
+                note_vi=f"Chưa có mẫu này trong danh mục theo dõi {label}; mở trực tiếp tại trang cửa hàng.",
             ),
             [],
         )
@@ -2002,21 +2451,21 @@ async def _crawl_one_platform_compare(
     try:
         if plat == Platform.TIKI:
             items = await search_tiki_catalog(query, limit=limit, category=category, enrich_top=3)
-            note = "Giá bán công khai, Giao 2h, Freeship & giảm trực tiếp trên Tiki (voucher tài khoản cần mở trang)."
+            note = "Giá bán công khai, Giao 2h, Freeship & giảm trực tiếp trên Tiki."
         elif plat == Platform.LAZADA:
             items = await search_lazada_catalog(query, limit=limit, category=category)
-            note = "Giá bán, LazMall, Freeship & nhãn Campaign công khai; voucher checkout sâu hơn cần Chrome Extension."
+            note = "Giá bán, LazMall & Freeship công khai trên Lazada."
         else:
             items = await search_fptshop_catalog(query, limit=limit, category=category)
             note = "Giá niêm yết, giá giảm trực tiếp & nhãn chính hãng trên FPT Shop."
-    except Exception as exc:  # noqa: BLE001
+    except Exception:  # noqa: BLE001
         return (
             PlatformCompareSummary(
                 platform=plat,
                 label=label,
                 status="error",
                 search_url=search_url,
-                note_vi=f"Không cào được trực tiếp: {exc}",
+                note_vi=f"Mở trực tiếp trên {label} để kiểm tra giá bán và mã giảm hiện hành.",
             ),
             [],
         )
@@ -2082,15 +2531,25 @@ async def compare_live_across_platforms(
     capped_limit = max(1, min(limit_per_platform, 16))
     fetch_limit = min(16, max(capped_limit, 14))
     tracked_keys = await _load_active_tracked_keys(session)
-    active_vouchers = await load_active_vouchers_for_platforms(
-        session, [p.value for p in selected_plats]
-    )
+    voucher_plats = sorted({*[p.value for p in selected_plats], Platform.SHOPEE.value})
+    active_vouchers = await load_active_vouchers_for_platforms(session, voucher_plats)
     vault_counts, _ = await count_active_vouchers_by_platform(session)
     pub_id, best_camps = await _load_aff_context(session)
 
-    crawl_results = await asyncio.gather(
-        *(_crawl_one_platform_compare(plat, cleaned, fetch_limit, resolved_cat) for plat in selected_plats)
+    local_plats = (Platform.CELLPHONES, Platform.TGDD)
+    live_plats = [p for p in selected_plats if p not in local_plats]
+    live_results = await asyncio.gather(
+        *(_crawl_one_platform_compare(plat, cleaned, fetch_limit, resolved_cat) for plat in live_plats)
     )
+    results_by_plat: dict[Platform, tuple[PlatformCompareSummary, list[DiscoveredProduct]]] = {
+        plat: res for plat, res in zip(live_plats, live_results, strict=True)
+    }
+    for plat in selected_plats:
+        if plat in local_plats:
+            results_by_plat[plat] = await _search_local_watchlist_compare(
+                session, plat, cleaned, fetch_limit
+            )
+    crawl_results = [results_by_plat[plat] for plat in selected_plats]
     summaries: list[PlatformCompareSummary] = []
     all_items: list[DiscoveredProductItem] = []
     for summary, plat_items in crawl_results:
@@ -2141,6 +2600,11 @@ async def compare_live_across_platforms(
 
     for sum_obj in summaries:
         sum_obj.vault_voucher_count = vault_counts.get(sum_obj.platform.value, 0)
+        decorated_search = _decorate_affiliate_url(
+            sum_obj.search_url, sum_obj.platform.value, pub_id, best_camps, "compare_search"
+        )
+        if decorated_search:
+            sum_obj.search_url = decorated_search
         plat_eff = sorted(
             x.effective_price_vnd for x in all_items if x.platform == sum_obj.platform
         )
@@ -2148,6 +2612,9 @@ async def compare_live_across_platforms(
             sum_obj.min_price_vnd = plat_eff[0]
             sum_obj.median_price_vnd = round(median(plat_eff))
 
+    shopee_bridge_raw = select_vouchers_without_price(
+        Platform.SHOPEE.value, "", resolved_cat, active_vouchers, limit=3
+    )
     all_items.sort(key=lambda x: (x.effective_price_vnd or x.selling_price_vnd))
     return LiveCompareResponse(
         query=cleaned,
@@ -2157,6 +2624,7 @@ async def compare_live_across_platforms(
         cheapest_item=all_items[0] if all_items else None,
         platform_summaries=summaries,
         items=all_items,
+        bridge_vouchers=[MatchedVoucherHint(**h) for h in shopee_bridge_raw],
     )
 
 

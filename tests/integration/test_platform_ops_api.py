@@ -478,7 +478,7 @@ async def test_resolve_listing_canonical_infers_fmcg_and_refreshes_gold_snapshot
             assert snap_peer1 is not None
             assert snap_peer1.peer_count == 1
             assert snap_peer1.peer_min_price_vnd == 5_590_000
-            assert snap_peer1.peer_min_shop == "CellphoneS (cellphones)"
+            assert snap_peer1.peer_min_shop == "CellphoneS"
             assert snap_border is not None
             assert snap_border.peer_count == 1
             assert snap_border.peer_min_price_vnd == 5_990_000
@@ -510,7 +510,7 @@ async def test_resolve_listing_canonical_infers_fmcg_and_refreshes_gold_snapshot
             assert snap_peer1_after_auto is not None
             assert snap_peer1_after_auto.peer_count == 1
             assert snap_peer1_after_auto.peer_min_price_vnd == 5_490_000
-            assert snap_peer1_after_auto.peer_min_shop == "FPT Shop (fptshop)"
+            assert snap_peer1_after_auto.peer_min_shop == "FPT Shop"
             assert snap_auto is not None
             assert snap_auto.peer_count == 1
             assert snap_auto.peer_min_price_vnd == 5_990_000

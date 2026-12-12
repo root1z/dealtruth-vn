@@ -152,6 +152,89 @@ def _create_baseline_tables_if_missing(existing_tables: set[str]) -> None:
             sa.Column("raw_payload", sa.Text(), nullable=False),
             sa.Column("received_at", sa.DateTime(timezone=True), nullable=False),
         )
+    if "alert_events" not in existing_tables:
+        op.create_table(
+            "alert_events",
+            sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
+            sa.Column(
+                "sku_id",
+                sa.Integer(),
+                sa.ForeignKey("tracked_skus.id", ondelete="CASCADE"),
+                nullable=False,
+            ),
+            sa.Column("alert_kind", sa.String(32), nullable=False),
+            sa.Column("verdict", sa.String(64), nullable=False),
+            sa.Column("effective_price_vnd", sa.Integer(), nullable=False),
+            sa.Column("old_normal_vnd", sa.Integer(), nullable=True),
+            sa.Column("message_text", sa.Text(), nullable=False),
+            sa.Column("sent_at", sa.DateTime(timezone=True), nullable=False),
+        )
+        op.create_index("ix_alert_sku_sent", "alert_events", ["sku_id", "alert_kind", "sent_at"])
+    if "voucher_offers" not in existing_tables:
+        op.create_table(
+            "voucher_offers",
+            sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
+            sa.Column("external_id", sa.String(160), nullable=False, unique=True),
+            sa.Column("source", sa.String(32), nullable=False, server_default="accesstrade"),
+            sa.Column("platform", sa.String(32), nullable=False),
+            sa.Column("scope", sa.String(32), nullable=False, server_default="shop_public"),
+            sa.Column("shop_name", sa.String(255), nullable=False, server_default=""),
+            sa.Column("shop_name_norm", sa.String(255), nullable=False, server_default=""),
+            sa.Column("coupon_code", sa.String(64), nullable=False, server_default=""),
+            sa.Column("title", sa.String(512), nullable=False, server_default=""),
+            sa.Column("description", sa.Text(), nullable=False, server_default=""),
+            sa.Column("discount_type", sa.String(24), nullable=False, server_default="fixed_vnd"),
+            sa.Column("discount_value", sa.Float(), nullable=False, server_default="0.0"),
+            sa.Column("max_discount_vnd", sa.Integer(), nullable=True),
+            sa.Column("min_spend_vnd", sa.Integer(), nullable=False, server_default="0"),
+            sa.Column("category_hint", sa.String(32), nullable=False, server_default="all"),
+            sa.Column("link", sa.String(1024), nullable=False, server_default=""),
+            sa.Column("aff_link", sa.String(1024), nullable=False, server_default=""),
+            sa.Column("start_time", sa.String(32), nullable=False, server_default=""),
+            sa.Column("end_time", sa.String(32), nullable=False, server_default=""),
+            sa.Column("active", sa.Boolean(), nullable=False, server_default=sa.true()),
+            sa.Column("synced_at", sa.DateTime(timezone=True), nullable=False),
+        )
+        op.create_index("ix_voucher_platform_active", "voucher_offers", ["platform", "active"])
+        op.create_index("ix_voucher_shop_norm", "voucher_offers", ["shop_name_norm"])
+        op.create_index("ix_voucher_offers_platform", "voucher_offers", ["platform"])
+        op.create_index("ix_voucher_offers_coupon_code", "voucher_offers", ["coupon_code"])
+    if "affiliate_campaigns" not in existing_tables:
+        op.create_table(
+            "affiliate_campaigns",
+            sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
+            sa.Column("campaign_id", sa.String(64), nullable=False, unique=True),
+            sa.Column("merchant", sa.String(128), nullable=False, server_default=""),
+            sa.Column("platform", sa.String(32), nullable=False, server_default="other"),
+            sa.Column("name", sa.String(255), nullable=False, server_default=""),
+            sa.Column("domain", sa.String(255), nullable=False, server_default=""),
+            sa.Column("approval", sa.String(32), nullable=False, server_default="successful"),
+            sa.Column("synced_at", sa.DateTime(timezone=True), nullable=False),
+        )
+        op.create_index("ix_affiliate_campaigns_platform", "affiliate_campaigns", ["platform"])
+    if "affiliate_clicks" not in existing_tables:
+        op.create_table(
+            "affiliate_clicks",
+            sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
+            sa.Column("click_code", sa.String(24), nullable=False),
+            sa.Column("platform", sa.String(32), nullable=False),
+            sa.Column("source_channel", sa.String(32), nullable=False, server_default="web"),
+            sa.Column("experiment_group", sa.String(64), nullable=False, server_default="organic"),
+            sa.Column("is_golden_hour", sa.Boolean(), nullable=False, server_default=sa.false()),
+            sa.Column("title", sa.String(512), nullable=False, server_default=""),
+            sa.Column("target_url", sa.String(1024), nullable=False),
+            sa.Column("affiliate_url", sa.String(1536), nullable=False),
+            sa.Column("short_link", sa.String(512), nullable=False, server_default=""),
+            sa.Column("tracking_mode", sa.String(48), nullable=False, server_default="direct_unmonetized"),
+            sa.Column("voucher_code", sa.String(64), nullable=False, server_default=""),
+            sa.Column("utm_campaign", sa.String(128), nullable=False, server_default=""),
+            sa.Column("click_count", sa.Integer(), nullable=False, server_default="0"),
+            sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+            sa.Column("last_clicked_at", sa.DateTime(timezone=True), nullable=True),
+        )
+        op.create_index("ix_aff_click_exp_group", "affiliate_clicks", ["experiment_group"])
+        op.create_index("ix_affiliate_clicks_click_code", "affiliate_clicks", ["click_code"], unique=True)
+        op.create_index("ix_affiliate_clicks_platform", "affiliate_clicks", ["platform"])
 
 
 def upgrade() -> None:

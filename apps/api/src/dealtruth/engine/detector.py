@@ -1,5 +1,6 @@
 """5-Trap fake discount detector and Vietnamese deal verdict builder."""
 
+import re
 from datetime import datetime, timedelta
 from statistics import median
 
@@ -11,6 +12,7 @@ from dealtruth.engine.models import (
     CrossShopSummary,
     DealAnalysisResult,
     DealVerdict,
+    Platform,
     PriceBreakdown,
     PriceObservation,
     TrapCode,
@@ -40,6 +42,30 @@ def _fmt_signed_vnd(amount: int) -> str:
     return f"{sign}{abs(amount):,.0f}đ".replace(",", ".")
 
 
+_PLATFORM_DISPLAY_NAMES: dict[Platform, str] = {
+    Platform.TIKI: "Tiki",
+    Platform.SHOPEE: "Shopee",
+    Platform.LAZADA: "Lazada",
+    Platform.FPTSHOP: "FPT Shop",
+    Platform.TGDD: "Thế Giới Di Động",
+    Platform.CELLPHONES: "CellphoneS",
+    Platform.TIKTOK_SHOP: "TikTok Shop",
+}
+
+
+def _format_peer_shop_label(shop_name: str, platform: Platform) -> str:
+    plat_label = _PLATFORM_DISPLAY_NAMES.get(platform, platform.value)
+    clean_shop = (shop_name or "").strip()
+    if not clean_shop:
+        return plat_label
+    norm_shop = re.sub(r"[^a-z0-9]+", "", clean_shop.lower())
+    norm_plat = re.sub(r"[^a-z0-9]+", "", plat_label.lower())
+    norm_code = re.sub(r"[^a-z0-9]+", "", platform.value.lower())
+    if norm_shop in (norm_plat, norm_code):
+        return plat_label
+    return f"{clean_shop} ({plat_label})"
+
+
 def _evaluate_cross_shop(
     current_eff_price: int, quotes: list[CrossShopQuote]
 ) -> CrossShopSummary:
@@ -53,7 +79,7 @@ def _evaluate_cross_shop(
         peer_count=len(quotes),
         median_peer_price_vnd=med,
         min_peer_price_vnd=min_quote.effective_public_price_vnd,
-        min_peer_shop=f"{min_quote.shop_name} ({min_quote.platform.value})",
+        min_peer_shop=_format_peer_shop_label(min_quote.shop_name, min_quote.platform),
         spread_vs_median_pct=spread_pct,
         is_cross_shop_overpriced=spread_pct >= 8.0,
     )

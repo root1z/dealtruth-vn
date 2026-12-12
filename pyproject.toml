@@ -43,6 +43,9 @@ pythonpath = ["apps/api/src", "."]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "postgres: end-to-end QC tests running against real PostgreSQL 16 (DEALTRUTH_PG_TEST_URL or ephemeral Docker postgres:16-alpine)",
+]
 
 [tool.ruff]
 line-length = 115

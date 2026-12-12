@@ -30,19 +30,41 @@ function detectUrlPlatform(rawUrl: string): { label: string; mode: "worker" | "e
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
   try {
-    const parsed = new URL(trimmed);
+    const candidate = /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const parsed = new URL(candidate);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       return { label: "URL phải bắt đầu bằng http:// hoặc https://", mode: "unknown" };
     }
     const host = parsed.hostname.toLowerCase();
+    if (!host.includes(".")) {
+      return { label: "URL chưa đúng định dạng", mode: "unknown" };
+    }
     const matchDomain = (d: string) => host === d || host.endsWith(`.${d}`);
+    if (matchDomain("ti.ki")) return { label: "Tiki (link rút gọn) • Tự giải mã & cào giá thật ngay (Worker 24/7)", mode: "worker" };
     if (matchDomain("tiki.vn")) return { label: "Tiki • Tự cào giá thật ngay (Worker 24/7)", mode: "worker" };
     if (matchDomain("thegioididong.com")) return { label: "Thế Giới Di Động • Tự cào giá thật ngay (Worker 24/7)", mode: "worker" };
     if (matchDomain("cellphones.com.vn")) return { label: "CellphoneS • Tự cào giá thật ngay (Worker 24/7)", mode: "worker" };
     if (matchDomain("fptshop.com.vn")) return { label: "FPT Shop • Tự cào giá thật ngay (Worker 24/7)", mode: "worker" };
+    if (
+      matchDomain("vn.shp.ee") ||
+      matchDomain("shp.ee") ||
+      matchDomain("shope.ee") ||
+      matchDomain("s.shopee.vn")
+    ) {
+      return { label: "Shopee (link rút gọn) • Tự giải mã link gốc, lưu Watchlist & khớp mã giảm", mode: "ext" };
+    }
     if (matchDomain("shopee.vn")) return { label: "Shopee • Lưu Watchlist, cần Chrome Extension quét giá", mode: "ext" };
+    if (matchDomain("s.lazada.vn") || matchDomain("c.lazada.vn")) {
+      return { label: "Lazada (link rút gọn) • Tự giải mã link gốc, lưu Watchlist & khớp mã giảm", mode: "ext" };
+    }
     if (matchDomain("lazada.vn")) return { label: "Lazada • Lưu Watchlist, cần Chrome Extension quét giá", mode: "ext" };
+    if (matchDomain("vt.tiktok.com") || matchDomain("vm.tiktok.com")) {
+      return { label: "TikTok Shop (link rút gọn) • Tự giải mã link gốc, lưu Watchlist & khớp mã giảm", mode: "ext" };
+    }
     if (matchDomain("tiktok.com")) return { label: "TikTok Shop • Lưu Watchlist, cần Chrome Extension quét giá", mode: "ext" };
+    if (matchDomain("shorten.asia")) {
+      return { label: "Link rút gọn Affiliate • Tự giải mã link gốc & khớp sàn", mode: "ext" };
+    }
     return { label: "Tên miền chưa hỗ trợ (hỗ trợ Tiki, TGDĐ, CellphoneS, FPT Shop, Shopee, Lazada, TikTok)", mode: "unknown" };
   } catch {
     return { label: "URL chưa đúng định dạng", mode: "unknown" };

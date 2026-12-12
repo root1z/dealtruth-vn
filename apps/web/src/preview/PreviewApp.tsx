@@ -4,12 +4,12 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  Clock,
   Copy,
   ExternalLink,
   GitCompare,
   Headphones,
   Laptop,
+  Link2,
   Loader2,
   Milk,
   Mouse,
@@ -30,6 +30,7 @@ import type {
   DiscoveredProduct,
   LiveCompareResponse,
   SkuDeepDive,
+  UrlResolveResponse,
   VoucherOfferItem,
   VoucherVaultResponse,
   WatchlistItem,
@@ -38,6 +39,7 @@ import { copyTextSafe, formatPlatformName, safeGetStorage, safeSetStorage } from
 import { PreviewDetailDrawer } from "./PreviewDetailDrawer";
 import {
   applyDemoOverlayToItem,
+  cleanPeerShopLabel,
   computeListDiscountPct,
   formatPriceVnd,
   formatRelativeVi,
@@ -52,14 +54,16 @@ import "./preview.css";
 type PreviewTab = "deals" | "compare" | "vouchers";
 type GroupFilter = "all" | "tech" | "home_fmcg";
 type SortKey = "default" | "discount" | "price_asc" | "price_desc";
+type VoucherFilterMode = "all" | "over50k" | "official";
 
 const PAGE_SIZE = 24;
 
 const COMPARE_PLATFORMS: Array<{ id: string; label: string }> = [
   { id: "tiki", label: "Tiki" },
-  { id: "lazada", label: "Lazada" },
-  { id: "shopee", label: "Shopee" },
   { id: "fptshop", label: "FPT Shop" },
+  { id: "cellphones", label: "CellphoneS" },
+  { id: "tgdd", label: "Thế Giới Di Động" },
+  { id: "lazada", label: "Lazada" },
 ];
 
 const QUICK_COMPARE_QUERIES = [
@@ -151,24 +155,15 @@ function ProductThumb({
   );
 }
 
-function extractSlugKeywords(rawUrl: string): string {
-  try {
-    const u = new URL(rawUrl.trim());
-    const lastSeg = u.pathname
-      .split("/")
-      .filter(Boolean)
-      .pop() ?? "";
-    const cleaned = decodeURIComponent(lastSeg)
-      .replace(/\.html?$/i, "")
-      .replace(/-i\.\d+\.\d+.*$/i, "")
-      .replace(/-p\d+.*$/i, "")
-      .replace(/[-_]+/g, " ")
-      .replace(/\b\d{6,}\b/g, "")
-      .trim();
-    return cleaned || u.hostname.replace(/^www\./, "");
-  } catch {
-    return rawUrl.trim();
-  }
+const COMMERCE_URL_HOST_RE =
+  /^(?:https?:\/\/)?(?:www\.)?(?:vn\.shp\.ee|s\.shopee\.vn|shope\.ee|shp\.ee|shopee\.vn|ti\.ki|tiki\.vn|s\.lazada\.vn|c\.lazada\.vn|lazada\.vn|cellphones\.com\.vn|fptshop\.com\.vn|thegioididong\.com|vt\.tiktok\.com|vm\.tiktok\.com|tiktok\.com|shorten\.asia)(?:\/|$)/i;
+
+function looksLikeCommerceUrl(rawInput: string): string | null {
+  const trimmed = rawInput.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (COMMERCE_URL_HOST_RE.test(trimmed)) return `https://${trimmed}`;
+  return null;
 }
 
 function PricePositionBar({
@@ -260,7 +255,11 @@ export default function PreviewApp() {
   const [listError, setListError] = useState("");
 
   const [searchInput, setSearchInput] = useState("");
-  const [urlBannerQuery, setUrlBannerQuery] = useState<string | null>(null);
+  const [resolvingUrl, setResolvingUrl] = useState(false);
+  const [urlResolveError, setUrlResolveError] = useState("");
+  const [resolvedUrlInfo, setResolvedUrlInfo] = useState<UrlResolveResponse | null>(null);
+  const [manualTitleQuery, setManualTitleQuery] = useState("");
+  const resolveSeqRef = useRef(0);
   const [groupFilter, setGroupFilter] = useState<GroupFilter>("all");
   const [platformFilter, setPlatformFilter] = useState("ALL");
   const [onlyRealDeals, setOnlyRealDeals] = useState(false);
@@ -281,7 +280,13 @@ export default function PreviewApp() {
 
   // Live Compare Tab state
   const [compareQuery, setCompareQuery] = useState(initialCompareQ);
-  const [comparePlatforms, setComparePlatforms] = useState<string[]>(["tiki", "fptshop", "lazada", "shopee"]);
+  const [comparePlatforms, setComparePlatforms] = useState<string[]>([
+    "tiki",
+    "fptshop",
+    "cellphones",
+    "tgdd",
+    "lazada",
+  ]);
   const [compareLoading, setCompareLoading] = useState(false);
   const [compareData, setCompareData] = useState<LiveCompareResponse | null>(null);
   const [compareError, setCompareError] = useState("");
@@ -291,6 +296,7 @@ export default function PreviewApp() {
   const [voucherLoading, setVoucherLoading] = useState(false);
   const [voucherError, setVoucherError] = useState("");
   const [voucherPlat, setVoucherPlat] = useState("ALL");
+  const [voucherFilterMode, setVoucherFilterMode] = useState<VoucherFilterMode>("all");
   const [voucherSearch, setVoucherSearch] = useState("");
   const [voucherExtraItems, setVoucherExtraItems] = useState<VoucherOfferItem[]>([]);
   const [orderSimStr, setOrderSimStr] = useState("5000000");
@@ -337,7 +343,7 @@ export default function PreviewApp() {
     setVoucherLoading(true);
     setVoucherError("");
     api
-      .fetchVouchers({ platform: voucherPlat, limit: 120 })
+      .fetchVouchers({ platform: voucherPlat, limit: 150 })
       .then((res) => setVoucherResp(res))
       .catch((err) => setVoucherError(err instanceof Error ? err.message : "Không tải được kho mã."))
       .finally(() => setVoucherLoading(false));
@@ -353,7 +359,7 @@ export default function PreviewApp() {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       api
-        .fetchVouchers({ platform: voucherPlat, q: qTrim, limit: 120 })
+        .fetchVouchers({ platform: voucherPlat, q: qTrim, limit: 150 })
         .then((res) => {
           if (!cancelled) setVoucherExtraItems(res.items);
         })
@@ -386,22 +392,78 @@ export default function PreviewApp() {
     return Array.from(byKey.values());
   }, [watchlist, simMode]);
 
-  const filteredItems = useMemo(() => {
-    const rawQ = searchInput.trim();
-    const isUrlQuery = /^https?:\/\//i.test(rawQ);
-    const qNorm = normalizeViSearch(rawQ);
-    const list = displayWatchlist.filter((it) => {
+  const genuineDealCount = useMemo(
+    () =>
+      displayWatchlist.filter(
+        (it) => it.verdict === "GENUINE_DEEP_DEAL" || it.verdict === "GENUINE_MODEST_DEAL"
+      ).length,
+    [displayWatchlist]
+  );
+  const todayBargainMode = !simMode && genuineDealCount === 0;
+
+  const isTodayBargainItem = useCallback((it: WatchlistItem, allowLooseList: boolean) => {
+    const cheapestInGroup =
+      (it.peer_count ?? 0) > 0 &&
+      it.peer_min_price_vnd != null &&
+      it.effective_public_price_vnd != null &&
+      it.effective_public_price_vnd <= it.peer_min_price_vnd;
+    const listPct = computeListDiscountPct(it) ?? 0;
+    return cheapestInGroup || listPct >= (allowLooseList ? 1 : 15);
+  }, []);
+
+  const hasStrictBargains = useMemo(
+    () => displayWatchlist.some((it) => isTodayBargainItem(it, false)),
+    [displayWatchlist, isTodayBargainItem]
+  );
+
+  const matchesWatchlistItem = useCallback(
+    (
+      it: WatchlistItem,
+      qRaw: string,
+      urlInfo: UrlResolveResponse | null
+    ): boolean => {
       if (groupFilter === "tech" && it.category !== "tech_appliance") return false;
       if (groupFilter === "home_fmcg" && it.category !== "cosmetics_fmcg") return false;
       if (platformFilter !== "ALL" && it.platform !== platformFilter) return false;
-      if (onlyRealDeals && it.verdict !== "GENUINE_DEEP_DEAL" && it.verdict !== "GENUINE_MODEST_DEAL") return false;
-      if (!qNorm || isUrlQuery) return true;
+      if (onlyRealDeals) {
+        if (todayBargainMode) {
+          if (!isTodayBargainItem(it, !hasStrictBargains)) return false;
+        } else if (it.verdict !== "GENUINE_DEEP_DEAL" && it.verdict !== "GENUINE_MODEST_DEAL") {
+          return false;
+        }
+      }
+      const trimmedQ = qRaw.trim();
+      const isUrlQuery = looksLikeCommerceUrl(trimmedQ) !== null;
+      if (isUrlQuery) {
+        if (!urlInfo) return true;
+        if (urlInfo.matched_sku_id != null && it.sku_id === urlInfo.matched_sku_id) {
+          return true;
+        }
+        const suggestedTokens = normalizeViSearch(urlInfo.suggested_query ?? "")
+          .split(/\s+/)
+          .filter((t) => t.length >= 2);
+        if (suggestedTokens.length > 0) {
+          const hay = normalizeViSearch(`${it.title} ${it.shop_name}`);
+          const hits = suggestedTokens.filter((tok) => hay.includes(tok)).length;
+          return hits >= Math.min(2, suggestedTokens.length);
+        }
+        return false;
+      }
+      const qNorm = normalizeViSearch(trimmedQ);
+      if (!qNorm) return true;
       return (
         normalizeViSearch(it.title).includes(qNorm) ||
         normalizeViSearch(it.shop_name).includes(qNorm) ||
         normalizeViSearch(formatPlatformName(it.platform)).includes(qNorm)
       );
-    });
+    },
+    [groupFilter, platformFilter, onlyRealDeals, todayBargainMode, isTodayBargainItem, hasStrictBargains]
+  );
+
+  const filteredItems = useMemo(() => {
+    const list = displayWatchlist.filter((it) =>
+      matchesWatchlistItem(it, searchInput, resolvedUrlInfo)
+    );
 
     if (sortBy === "default") return list;
     const sorted = [...list];
@@ -420,7 +482,7 @@ export default function PreviewApp() {
       return (b.effective_public_price_vnd ?? 0) - (a.effective_public_price_vnd ?? 0);
     });
     return sorted;
-  }, [displayWatchlist, groupFilter, platformFilter, onlyRealDeals, searchInput, sortBy]);
+  }, [displayWatchlist, matchesWatchlistItem, searchInput, resolvedUrlInfo, sortBy]);
 
   const openSkuDetail = useCallback(async (item: WatchlistItem) => {
     setSelectedItem(item);
@@ -455,25 +517,85 @@ export default function PreviewApp() {
     }
   }, [watchlist, simMode, openSkuDetail]);
 
-  const runLiveCompare = useCallback(async (q: string, plats = comparePlatforms) => {
+  const clearResolvedUrl = useCallback(() => {
+    resolveSeqRef.current += 1;
+    setResolvingUrl(false);
+    setUrlResolveError("");
+    setResolvedUrlInfo(null);
+    setManualTitleQuery("");
+  }, []);
+
+  const executeLiveCompareQuery = useCallback(async (q: string, plats = comparePlatforms) => {
     const cleaned = q.trim();
     if (cleaned.length < 2) {
       setCompareError("Vui lòng nhập tên sản phẩm ít nhất 2 ký tự.");
       return;
     }
+    clearResolvedUrl();
     setCompareQuery(cleaned);
+    if (!looksLikeCommerceUrl(cleaned)) {
+      setSearchInput(cleaned);
+    }
     setTab("compare");
     setCompareLoading(true);
     setCompareError("");
     try {
-      const res = await api.compareLive(cleaned, plats.length > 0 ? plats : ["tiki", "fptshop", "lazada", "shopee"], 8, "auto");
+      const basePlats = plats.length > 0 ? plats : ["tiki", "fptshop", "cellphones", "tgdd", "lazada"];
+      const reqPlats = Array.from(new Set([...basePlats, "shopee"]));
+      const res = await api.compareLive(cleaned, reqPlats, 8, "auto");
       setCompareData(res);
     } catch (err) {
       setCompareError(err instanceof Error ? err.message : "Không quét được giá từ các sàn.");
     } finally {
       setCompareLoading(false);
     }
-  }, [comparePlatforms]);
+  }, [comparePlatforms, clearResolvedUrl]);
+
+  const inspectCommerceUrl = useCallback(
+    async (rawUrl: string, opts?: { fromCompareTab?: boolean }) => {
+      const seq = ++resolveSeqRef.current;
+      setResolvingUrl(true);
+      setUrlResolveError("");
+      setManualTitleQuery("");
+      if (!opts?.fromCompareTab) {
+        setTab("deals");
+      }
+      try {
+        const res = await api.resolveUrl(rawUrl);
+        if (resolveSeqRef.current !== seq) return;
+        setResolvedUrlInfo(res);
+        if (res.resolution_status === "matched_watchlist" && res.matched_sku_id != null) {
+          const hit = displayWatchlist.find((it) => it.sku_id === res.matched_sku_id);
+          if (hit) {
+            void openSkuDetail(hit);
+          }
+        } else if (opts?.fromCompareTab && res.suggested_query.trim().length >= 2) {
+          void executeLiveCompareQuery(res.suggested_query);
+        }
+      } catch (err) {
+        if (resolveSeqRef.current !== seq) return;
+        setResolvedUrlInfo(null);
+        setUrlResolveError(err instanceof Error ? err.message : "Không giải mã được đường dẫn này.");
+      } finally {
+        if (resolveSeqRef.current === seq) {
+          setResolvingUrl(false);
+        }
+      }
+    },
+    [displayWatchlist, openSkuDetail, executeLiveCompareQuery]
+  );
+
+  const runLiveCompare = useCallback(
+    async (q: string, plats = comparePlatforms) => {
+      const urlCandidate = looksLikeCommerceUrl(q);
+      if (urlCandidate) {
+        await inspectCommerceUrl(urlCandidate, { fromCompareTab: true });
+        return;
+      }
+      await executeLiveCompareQuery(q, plats);
+    },
+    [comparePlatforms, inspectCommerceUrl, executeLiveCompareQuery]
+  );
 
   useEffect(() => {
     if (autoCompareRanRef.current) return;
@@ -488,23 +610,18 @@ export default function PreviewApp() {
     const raw = searchInput.trim();
     if (!raw) return;
 
-    if (/^https?:\/\//i.test(raw)) {
-      const normalized = raw.split("?")[0].toLowerCase();
-      const matched = displayWatchlist.find((it) => it.url.split("?")[0].toLowerCase() === normalized);
-      if (matched) {
-        setUrlBannerQuery(null);
-        void openSkuDetail(matched);
-        return;
-      }
-      const extracted = extractSlugKeywords(raw);
-      setUrlBannerQuery(extracted);
-      setTab("deals");
+    const urlCandidate = looksLikeCommerceUrl(raw);
+    if (urlCandidate) {
+      void inspectCommerceUrl(urlCandidate, { fromCompareTab: tab === "compare" });
       return;
     }
 
-    setUrlBannerQuery(null);
-    if (tab !== "deals") {
-      void runLiveCompare(raw);
+    clearResolvedUrl();
+    const localCount = displayWatchlist.filter((it) =>
+      matchesWatchlistItem(it, raw, null)
+    ).length;
+    if (tab !== "deals" || localCount === 0) {
+      void executeLiveCompareQuery(raw);
     }
   }
 
@@ -543,7 +660,7 @@ export default function PreviewApp() {
     setVoucherLoading(true);
     setVoucherError("");
     api
-      .fetchVouchers({ platform: nextPlat, limit: 120 })
+      .fetchVouchers({ platform: nextPlat, limit: 150 })
       .then((res) => setVoucherResp(res))
       .catch((err) => setVoucherError(err instanceof Error ? err.message : "Lỗi tải mã."))
       .finally(() => setVoucherLoading(false));
@@ -564,16 +681,31 @@ export default function PreviewApp() {
       voucherPlat === "ALL"
         ? items
         : items.filter((v) => v.platform.toLowerCase() === voucherPlat.toLowerCase());
+    const modeFiltered = platFiltered.filter((v) => {
+      if (voucherFilterMode === "over50k") {
+        return (
+          (v.discount_type === "fixed_vnd" && v.discount_value >= 50_000) ||
+          (v.max_discount_vnd ?? 0) >= 50_000
+        );
+      }
+      if (voucherFilterMode === "official") {
+        return (
+          v.scope === "platform_public" ||
+          /official|mall|chính hãng|trading|flagship/i.test(`${v.shop_name} ${v.title}`)
+        );
+      }
+      return true;
+    });
     const qNorm = normalizeViSearch(voucherSearch);
-    if (!qNorm) return platFiltered;
-    return platFiltered.filter(
+    if (!qNorm) return modeFiltered;
+    return modeFiltered.filter(
       (v) =>
         normalizeViSearch(v.title).includes(qNorm) ||
         normalizeViSearch(v.description).includes(qNorm) ||
         normalizeViSearch(v.shop_name).includes(qNorm) ||
         normalizeViSearch(v.coupon_code).includes(qNorm)
     );
-  }, [voucherResp, voucherExtraItems, voucherPlat, voucherSearch]);
+  }, [voucherResp, voucherExtraItems, voucherPlat, voucherFilterMode, voucherSearch]);
 
   const featuredItem = useMemo(() => {
     if (displayWatchlist.length === 0) return null;
@@ -585,7 +717,271 @@ export default function PreviewApp() {
     );
   }, [displayWatchlist]);
 
-  const showMemphisHero = tab === "deals" && searchInput.trim() === "" && !urlBannerQuery;
+  const hasUrlResolutionBanner = resolvingUrl || Boolean(resolvedUrlInfo) || Boolean(urlResolveError);
+  const showMemphisHero = tab === "deals" && searchInput.trim() === "" && !hasUrlResolutionBanner;
+
+  function renderUrlResolutionCard() {
+    if (!hasUrlResolutionBanner) return null;
+
+    if (resolvingUrl) {
+      return (
+        <div className="dtp-url-banner">
+          <div className="dtp-url-card-head">
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 700, color: "var(--dtp-ink)" }}>
+              <Loader2 size={16} aria-hidden="true" />
+              Đang giải mã link rút gọn &amp; đối chiếu dữ liệu sản phẩm...
+            </div>
+            <button type="button" className="dtp-btn-secondary" style={{ padding: "6px 12px", minHeight: 34, flexShrink: 0 }} onClick={clearResolvedUrl}>
+              Đóng
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (urlResolveError) {
+      return (
+        <div className="dtp-url-banner">
+          <div className="dtp-url-card-head">
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 700, color: "var(--dtp-bad)" }}>
+              <AlertTriangle size={16} aria-hidden="true" />
+              {urlResolveError}
+            </div>
+            <button type="button" className="dtp-btn-secondary" style={{ padding: "6px 12px", minHeight: 34, flexShrink: 0 }} onClick={clearResolvedUrl}>
+              Đóng
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (!resolvedUrlInfo) return null;
+
+    const isIdOnly = resolvedUrlInfo.resolution_status === "resolved_id_only";
+    const matchedHit =
+      resolvedUrlInfo.matched_sku_id != null
+        ? displayWatchlist.find((it) => it.sku_id === resolvedUrlInfo.matched_sku_id) ?? null
+        : null;
+    const displayTitle =
+      resolvedUrlInfo.title.trim() ||
+      (isIdOnly
+        ? `Đã nhận link sản phẩm ${resolvedUrlInfo.platform_label}`
+        : `Link ${resolvedUrlInfo.platform_label}`);
+    const kind = inferProductKind(displayTitle, "tech_appliance");
+    const statusBadge = (() => {
+      switch (resolvedUrlInfo.resolution_status) {
+        case "matched_watchlist":
+          return { text: "Đã có trong sổ theo dõi", tone: "good" as const };
+        case "fetched_live":
+          return { text: "Đã lấy giá trực tiếp", tone: "good" as const };
+        case "resolved_slug_only":
+          return { text: "Đã tách tên sản phẩm từ link", tone: "neutral" as const };
+        default:
+          return { text: "Đã nhận diện link", tone: "neutral" as const };
+      }
+    })();
+    const finalPrice = resolvedUrlInfo.effective_price_vnd ?? resolvedUrlInfo.selling_price_vnd;
+    const rawOutUrl = resolvedUrlInfo.affiliate_url || resolvedUrlInfo.clean_url || resolvedUrlInfo.resolved_url;
+    const safeOutUrl = /^https?:\/\//i.test(rawOutUrl) ? rawOutUrl : "";
+    const hasSuggestedQuery = resolvedUrlInfo.suggested_query.trim().length >= 2;
+    const showQuickCompareForm = !hasSuggestedQuery || isIdOnly;
+
+    return (
+      <div className="dtp-url-banner">
+        <div className="dtp-url-card-head">
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, minWidth: 0 }}>
+            <span className="dtp-store-meta">
+              <Link2 size={14} aria-hidden="true" />
+              {resolvedUrlInfo.platform_label}
+            </span>
+            <span className={`dtp-verdict ${statusBadge.tone}`}>{statusBadge.text}</span>
+          </div>
+          <button
+            type="button"
+            className="dtp-btn-secondary"
+            style={{ padding: "5px 11px", minHeight: 32, fontSize: 12, flexShrink: 0 }}
+            onClick={clearResolvedUrl}
+          >
+            Đóng
+          </button>
+        </div>
+
+        <div className="dtp-url-card-body">
+          <div className="dtp-url-card-main">
+            {(!isIdOnly || Boolean(resolvedUrlInfo.thumbnail_url)) && (
+              <ProductThumb
+                thumbnailUrl={resolvedUrlInfo.thumbnail_url}
+                title={displayTitle}
+                kind={kind.key}
+              />
+            )}
+            <div style={{ minWidth: 0, flex: "1 1 auto" }}>
+              <div style={{ fontSize: 16, fontWeight: 800, color: "var(--dtp-ink)", lineHeight: 1.35 }}>
+                {displayTitle}
+              </div>
+              {!isIdOnly && (
+                <div style={{ fontSize: 12, color: "var(--dtp-muted)", marginTop: 4, wordBreak: "break-all" }}>
+                  {resolvedUrlInfo.shop_name ? `${resolvedUrlInfo.shop_name} • ` : ""}
+                  {resolvedUrlInfo.clean_url}
+                </div>
+              )}
+
+              {finalPrice != null && (
+                <div style={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+                  <span className="dtp-num" style={{ fontSize: 19, fontWeight: 800, color: "var(--dtp-good)" }}>
+                    {formatPriceVnd(finalPrice)}
+                  </span>
+                  {resolvedUrlInfo.original_price_vnd != null && resolvedUrlInfo.original_price_vnd > finalPrice && (
+                    <span className="dtp-num" style={{ fontSize: 13, color: "var(--dtp-muted)", textDecoration: "line-through" }}>
+                      {formatPriceVnd(resolvedUrlInfo.original_price_vnd)}
+                    </span>
+                  )}
+                  {resolvedUrlInfo.voucher_discount_vnd > 0 && (
+                    <span style={{ fontSize: 12, fontWeight: 700, color: "var(--dtp-good)" }}>
+                      (đã trừ mã {formatPriceVnd(resolvedUrlInfo.voucher_discount_vnd)})
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {resolvedUrlInfo.note_vi && (
+                <div style={{ fontSize: 13, color: "var(--dtp-ink-2)", marginTop: 5, lineHeight: 1.45 }}>
+                  {resolvedUrlInfo.note_vi}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {(matchedHit || hasSuggestedQuery || (!showQuickCompareForm && safeOutUrl)) && (
+            <div className="dtp-url-card-actions">
+              {matchedHit && (
+                <button type="button" className="dtp-btn-cta" onClick={() => void openSkuDetail(matchedHit)}>
+                  Xem lịch sử giá <ArrowRight size={15} aria-hidden="true" />
+                </button>
+              )}
+              {hasSuggestedQuery && (
+                <button
+                  type="button"
+                  className={matchedHit ? "dtp-btn-secondary" : "dtp-btn-cta"}
+                  onClick={() => void executeLiveCompareQuery(resolvedUrlInfo.suggested_query)}
+                >
+                  <GitCompare size={15} aria-hidden="true" />
+                  Quét giá đa sàn
+                </button>
+              )}
+              {!showQuickCompareForm && safeOutUrl && (
+                <a
+                  className="dtp-btn-secondary"
+                  href={safeOutUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ textDecoration: "none" }}
+                >
+                  Mở trên {resolvedUrlInfo.platform_label}
+                  <ExternalLink size={14} aria-hidden="true" />
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+
+        {showQuickCompareForm && (
+          <form
+            className="dtp-url-quick-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void executeLiveCompareQuery(manualTitleQuery);
+            }}
+          >
+            <input
+              type="text"
+              className="dtp-url-quick-input"
+              aria-label="Nhập tên sản phẩm để dò giá các sàn khác"
+              placeholder="Gõ 2–3 chữ tên món (vd: tai nghe Sony)..."
+              value={manualTitleQuery}
+              onChange={(e) => setManualTitleQuery(e.target.value)}
+            />
+            <button type="submit" className="dtp-btn-cta">
+              Dò giá <ArrowRight size={15} aria-hidden="true" />
+            </button>
+            {safeOutUrl && (
+              <a
+                className="dtp-btn-secondary"
+                href={safeOutUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ textDecoration: "none" }}
+              >
+                Mở trên {resolvedUrlInfo.platform_label}
+                <ExternalLink size={14} aria-hidden="true" />
+              </a>
+            )}
+          </form>
+        )}
+
+        {resolvedUrlInfo.matched_vouchers.length > 0 && (
+          <div className="dtp-url-vouchers">
+            <span style={{ fontSize: 12, fontWeight: 700, color: "var(--dtp-muted)", display: "inline-flex", alignItems: "center", gap: 4 }}>
+              <Ticket size={14} aria-hidden="true" />
+              Mã gợi ý {resolvedUrlInfo.platform_label}:
+            </span>
+            {resolvedUrlInfo.matched_vouchers.slice(0, 3).map((v, idx) => {
+              const shortDesc =
+                v.discount_vnd > 0
+                  ? `Giảm ${formatVndCompact(v.discount_vnd)}${v.shop_name ? ` (${v.shop_name})` : ""}`
+                  : v.label.slice(0, 42);
+              const tagLabel = v.code || shortDesc;
+              if (v.code) {
+                return (
+                  <button
+                    key={`${v.code}-${idx}`}
+                    type="button"
+                    className="dtp-url-voucher-btn"
+                    onClick={async () => {
+                      const ok = await copyTextSafe(v.code);
+                      if (ok) {
+                        setCopiedCode(v.code);
+                        showToast(`Đã sao chép mã ${v.code}`);
+                        window.setTimeout(() => setCopiedCode(""), 2200);
+                      } else {
+                        showToast(`Mã giảm giá: ${v.code}`);
+                      }
+                    }}
+                  >
+                    {copiedCode === v.code ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                    <span>{tagLabel}</span>
+                    {Boolean(shortDesc && shortDesc !== tagLabel) && (
+                      <span style={{ color: "var(--dtp-good)" }}>• {shortDesc}</span>
+                    )}
+                  </button>
+                );
+              }
+              if (/^https?:\/\//i.test(v.aff_link)) {
+                return (
+                  <a
+                    key={`voucher-link-${idx}`}
+                    href={v.aff_link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="dtp-url-voucher-btn"
+                    style={{ textDecoration: "none" }}
+                  >
+                    <ExternalLink size={13} aria-hidden="true" />
+                    <span>{tagLabel}</span>
+                  </a>
+                );
+              }
+              return (
+                <span key={`voucher-text-${idx}`} className="dtp-url-voucher-btn" style={{ cursor: "default" }}>
+                  {tagLabel}
+                </span>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="dtp-root">
@@ -650,7 +1046,7 @@ export default function PreviewApp() {
               value={searchInput}
               onChange={(e) => {
                 setSearchInput(e.target.value);
-                if (urlBannerQuery) setUrlBannerQuery(null);
+                if (resolvedUrlInfo || urlResolveError) clearResolvedUrl();
               }}
             />
             {searchInput && (
@@ -660,7 +1056,7 @@ export default function PreviewApp() {
                 aria-label="Xóa từ khóa"
                 onClick={() => {
                   setSearchInput("");
-                  setUrlBannerQuery(null);
+                  clearResolvedUrl();
                 }}
               >
                 <X size={15} aria-hidden="true" />
@@ -786,7 +1182,7 @@ export default function PreviewApp() {
                               ? `Niêm yết gốc ${formatPriceVnd(featuredItem.original_price_vnd)}`
                               : plainVerdict(featuredItem, featuredItem.clean_observed_days).badge}
                             {featuredItem.peer_min_price_vnd && featuredItem.peer_min_shop
-                              ? ` • ${featuredItem.peer_min_shop.split("(")[0].trim()}: ${formatPriceVnd(featuredItem.peer_min_price_vnd)}`
+                              ? ` • ${cleanPeerShopLabel(featuredItem.peer_min_shop)}: ${formatPriceVnd(featuredItem.peer_min_price_vnd)}`
                               : ""}
                             </div>
                           </div>
@@ -809,7 +1205,7 @@ export default function PreviewApp() {
                         </div>
                         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, fontWeight: 700, color: "var(--dtp-ink-2)", marginTop: 8 }}>
                           <span>Niêm yết hãng</span>
-                          <span>Theo dõi 6h/lần</span>
+                          <span>Theo dõi định kỳ</span>
                           <span style={{ color: "var(--dtp-ink)" }}>Giá hiện tại</span>
                         </div>
                       </div>
@@ -827,7 +1223,7 @@ export default function PreviewApp() {
                           </span>
                           <span>
                             {featuredItem.peer_min_price_vnd && featuredItem.peer_min_shop
-                              ? `Đối chiếu trực tiếp cùng ${featuredItem.peer_min_shop.split("(")[0].trim()} (${formatPriceVnd(featuredItem.peer_min_price_vnd)})`
+                              ? `Đối chiếu trực tiếp cùng ${cleanPeerShopLabel(featuredItem.peer_min_shop)} (${formatPriceVnd(featuredItem.peer_min_price_vnd)})`
                               : "Đối chiếu chéo trực tiếp CellphoneS • FPT Shop • TGDĐ"}
                           </span>
                         </div>
@@ -925,7 +1321,12 @@ export default function PreviewApp() {
                   className={`dtp-chip ${onlyRealDeals ? "good-active" : ""}`}
                   onClick={() => setOnlyRealDeals((v) => !v)}
                 >
-                  <CheckCircle2 size={14} aria-hidden="true" /> Chỉ kèo giảm thật
+                  {todayBargainMode ? (
+                    <Sparkles size={14} aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 size={14} aria-hidden="true" />
+                  )}
+                  {todayBargainMode ? "Kèo hời hôm nay" : "Chỉ kèo giảm thật"}
                 </button>
               </div>
 
@@ -962,31 +1363,7 @@ export default function PreviewApp() {
       {/* Main Content */}
       <main className="dtp-main">
         <div className="dtp-container">
-          {urlBannerQuery && tab === "deals" && (
-            <div className="dtp-url-banner">
-              <div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: "var(--dtp-ink)" }}>
-                  Đã nhận diện link: &ldquo;{urlBannerQuery}&rdquo;
-                </div>
-                <div style={{ fontSize: 13, color: "var(--dtp-muted)" }}>
-                  Link này chưa nằm sẵn trong sổ theo dõi. Bạn có thể quét giá trực tiếp trên các sàn ngay bây giờ.
-                </div>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <button type="button" className="dtp-btn-cta" onClick={() => void runLiveCompare(urlBannerQuery)}>
-                  Quét giá đa sàn <ArrowRight size={15} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="dtp-btn-secondary"
-                  style={{ padding: "8px 12px" }}
-                  onClick={() => setUrlBannerQuery(null)}
-                >
-                  Đóng
-                </button>
-              </div>
-            </div>
-          )}
+          {tab === "deals" && renderUrlResolutionCard()}
 
           {tab === "deals" && (
             <>
@@ -998,13 +1375,14 @@ export default function PreviewApp() {
                     ? " • Đang bật lớp mô phỏng đủ 90 ngày để xem trước biểu đồ bậc thang và cảnh báo tăng giá ảo"
                     : " • Cập nhật giá công khai hàng giờ"}
                 </span>
-                {(searchInput || groupFilter !== "all" || platformFilter !== "ALL" || onlyRealDeals) && (
+                {(searchInput || hasUrlResolutionBanner || groupFilter !== "all" || platformFilter !== "ALL" || onlyRealDeals) && (
                   <button
                     type="button"
                     className="dtp-btn-secondary"
                     style={{ minHeight: 32, padding: "4px 10px", fontSize: 12 }}
                     onClick={() => {
                       setSearchInput("");
+                      clearResolvedUrl();
                       setGroupFilter("all");
                       setPlatformFilter("ALL");
                       setOnlyRealDeals(false);
@@ -1026,15 +1404,15 @@ export default function PreviewApp() {
                     Thử tải lại
                   </button>
                 </div>
-              ) : filteredItems.length === 0 ? (
+              ) : filteredItems.length === 0 && hasUrlResolutionBanner ? null : filteredItems.length === 0 ? (
                 <div className="dtp-empty-card">
                   <div style={{ fontSize: 15, fontWeight: 700, color: "var(--dtp-ink)", marginBottom: 6 }}>
-                    Không thấy sản phẩm nào khớp bộ lọc
+                    Chưa có sản phẩm khớp trong bảng giá theo dõi sẵn
                   </div>
                   <div style={{ fontSize: 13, marginBottom: 14 }}>
                     {onlyRealDeals && !simMode
-                      ? "Các sản phẩm mới đang trong giai đoạn gom đủ 7 ngày lịch sử giá để xác nhận giảm thật. Bỏ lọc này để xem toàn bộ bảng giá công khai hôm nay."
-                      : "Thử xóa bộ lọc hoặc tìm thẳng trên các sàn bằng nút So sánh đa sàn."}
+                      ? "Chưa có kèo giảm phù hợp trong nhóm cửa hàng đang chọn. Bỏ lọc để xem toàn bộ bảng giá hôm nay."
+                      : "Bạn có thể quét giá trực tiếp ngay trên Tiki, FPT Shop, CellphoneS, TGDĐ và Lazada."}
                   </div>
                   <div style={{ display: "flex", justifyContent: "center", gap: 8, flexWrap: "wrap" }}>
                     {onlyRealDeals && !simMode && (
@@ -1055,14 +1433,30 @@ export default function PreviewApp() {
                       </>
                     )}
                     {searchInput.trim().length >= 2 && (
-                      <button type="button" className="dtp-btn-secondary" onClick={() => void runLiveCompare(searchInput)}>
-                        Quét giá &ldquo;{searchInput.trim()}&rdquo; trên đa sàn
+                      <button type="button" className="dtp-btn-cta" onClick={() => void runLiveCompare(searchInput)}>
+                        Quét giá &ldquo;{searchInput.trim()}&rdquo; ngay <ArrowRight size={15} aria-hidden="true" />
                       </button>
                     )}
                   </div>
                 </div>
               ) : (
                 <>
+                  {!hasUrlResolutionBanner && searchInput.trim().length >= 2 && (
+                    <div className="dtp-local-search-hint">
+                      <span>
+                        Tìm thấy <strong className="dtp-num">{filteredItems.length}</strong> sản phẩm trong sổ theo dõi • Muốn dò thêm nơi bán khác?
+                      </span>
+                      <button
+                        type="button"
+                        className="dtp-btn-secondary"
+                        style={{ minHeight: 34, padding: "5px 12px", fontSize: 12.5 }}
+                        onClick={() => void executeLiveCompareQuery(searchInput)}
+                      >
+                        <GitCompare size={14} aria-hidden="true" />
+                        Quét thêm đa sàn
+                      </button>
+                    </div>
+                  )}
                   <div className="dtp-grid">
                     {visibleItems.map((item) => {
                       const v = plainVerdict(item, item.clean_observed_days);
@@ -1090,7 +1484,7 @@ export default function PreviewApp() {
                                 ) : v.tone === "bad" ? (
                                   <AlertTriangle size={13} aria-hidden="true" />
                                 ) : (
-                                  <Clock size={13} aria-hidden="true" />
+                                  <Tag size={13} aria-hidden="true" />
                                 )}
                                 {v.badge}
                               </span>
@@ -1185,41 +1579,11 @@ export default function PreviewApp() {
                 <h1 className="dtp-h1" style={{ marginBottom: 6 }}>
                   So sánh giá trực tiếp giữa các sàn
                 </h1>
-                <p className="dtp-subtitle" style={{ marginBottom: 14 }}>
-                  Quét giá thực tế cùng thời điểm để tìm nơi bán rẻ nhất, kèm thông tin freeship và chính hãng.
+                <p className="dtp-subtitle" style={{ marginBottom: 12 }}>
+                  Gõ tên sản phẩm hoặc dán link ở thanh tìm kiếm phía trên để xem ngay nơi bán rẻ nhất, kèm freeship và mã giảm.
                 </p>
 
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void runLiveCompare(compareQuery);
-                  }}
-                  style={{ display: "flex", flexWrap: "wrap", gap: 10 }}
-                >
-                  <input
-                    type="text"
-                    className="dtp-search-input"
-                    aria-label="Tên sản phẩm cần so sánh đa sàn"
-                    placeholder="Ví dụ: MacBook Air M3, Tai nghe Sony XM5, Sữa TH true milk..."
-                    value={compareQuery}
-                    onChange={(e) => setCompareQuery(e.target.value)}
-                    style={{
-                      flex: "1 1 260px",
-                      border: "3px solid var(--dtp-border)",
-                      borderRadius: 14,
-                      boxShadow: "4px 4px 0 #17140d",
-                      background: "var(--dtp-subtle)",
-                      minHeight: 46,
-                      padding: "8px 14px",
-                    }}
-                  />
-                  <button type="submit" className="dtp-btn-cta" disabled={compareLoading}>
-                    {compareLoading ? <Loader2 size={16} aria-hidden="true" /> : <Search size={16} aria-hidden="true" />}
-                    {compareLoading ? "Đang quét giá..." : "So sánh ngay"}
-                  </button>
-                </form>
-
-                <div style={{ marginTop: 12, display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                   <span style={{ fontSize: 12, color: "var(--dtp-muted)", fontWeight: 700 }}>Sàn quét:</span>
                   {COMPARE_PLATFORMS.map((pl) => {
                     const active = comparePlatforms.includes(pl.id);
@@ -1254,49 +1618,67 @@ export default function PreviewApp() {
                   ))}
                 </div>
 
+                {(compareLoading || resolvingUrl) && (
+                  <div
+                    style={{
+                      marginTop: 12,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 8,
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: "var(--dtp-ink)",
+                    }}
+                  >
+                    <Loader2 size={15} aria-hidden="true" />
+                    {resolvingUrl
+                      ? "Đang giải mã link sản phẩm..."
+                      : `Đang quét giá “${compareQuery}” trên các sàn...`}
+                  </div>
+                )}
+
                 {compareError && (
                   <div style={{ marginTop: 12, color: "var(--dtp-bad)", fontSize: 13 }}>{compareError}</div>
                 )}
               </div>
 
-              {compareData && (
-                <div className="dtp-panel-card">
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
-                    <h2 className="dtp-section-h2" style={{ marginBottom: 0 }}>
-                      Kết quả cho &ldquo;{compareData.query}&rdquo; ({compareData.items.length})
-                    </h2>
-                    {compareData.cheapest_item && (
-                      <span className="dtp-verdict good dtp-num">
-                        Rẻ nhất: {formatPriceVnd(compareData.cheapest_item.effective_price_vnd)} (
-                        {formatPlatformName(compareData.cheapest_item.platform)})
-                      </span>
-                    )}
-                  </div>
+              {renderUrlResolutionCard()}
 
-                  {compareData.platform_summaries && compareData.platform_summaries.length > 0 && (
-                    <div className="dtp-compare-summaries" style={{ marginBottom: 14 }}>
-                      {compareData.platform_summaries.map((s) => {
-                        const badgeText =
-                          s.count > 0
-                            ? `${s.count} SP`
-                            : s.status === "extension_required"
-                              ? "Cần Extension"
-                              : s.status === "direct_url_only"
-                                ? "Dán link"
-                                : s.status === "error"
-                                  ? "Tạm chặn"
-                                  : "Trống";
-                        return (
-                          <div
-                            key={s.platform}
-                            className={`dtp-compare-summary-chip ${s.status === "ok" && s.count > 0 ? "has-items" : ""}`}
-                          >
+              {compareData && (() => {
+                const okSummaries = (compareData.platform_summaries ?? []).filter(
+                  (s) => s.status === "ok" && s.count > 0
+                );
+                const bridgePlats = (compareData.platform_summaries ?? []).filter(
+                  (s) =>
+                    (s.platform === "shopee" || (s.platform === "lazada" && !(s.status === "ok" && s.count > 0))) &&
+                    /^https?:\/\//i.test(s.search_url)
+                );
+                const bridgeVouchers = (compareData.bridge_vouchers ?? []).slice(0, 3);
+
+                return (
+                  <div className="dtp-panel-card">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+                      <h2 className="dtp-section-h2" style={{ marginBottom: 0 }}>
+                        Kết quả cho &ldquo;{compareData.query}&rdquo; ({compareData.items.length})
+                      </h2>
+                      {compareData.cheapest_item && (
+                        <span className="dtp-verdict good dtp-num">
+                          Rẻ nhất: {formatPriceVnd(compareData.cheapest_item.effective_price_vnd)} (
+                          {formatPlatformName(compareData.cheapest_item.platform)})
+                        </span>
+                      )}
+                    </div>
+
+                    {okSummaries.length > 0 && (
+                      <div className="dtp-compare-summaries" style={{ marginBottom: 14 }}>
+                        {okSummaries.map((s) => (
+                          <div key={s.platform} className="dtp-compare-summary-chip has-items">
                             <div className="dtp-compare-summary-head">
                               <strong>{s.label || formatPlatformName(s.platform)}</strong>
-                              <span className="dtp-num">{badgeText}</span>
+                              <span className="dtp-num">{s.count} SP</span>
                             </div>
                             <div className="dtp-compare-summary-note">{s.note_vi}</div>
-                            {s.search_url && (
+                            {/^https?:\/\//i.test(s.search_url) && (
                               <a
                                 href={s.search_url}
                                 target="_blank"
@@ -1307,68 +1689,121 @@ export default function PreviewApp() {
                               </a>
                             )}
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                        ))}
+                      </div>
+                    )}
 
-                  {compareData.items.length === 0 ? (
-                    <div style={{ fontSize: 13, color: "var(--dtp-muted)" }}>
-                      Chưa lấy được giá trực tiếp cho từ khóa này. Hãy thử từ khóa ngắn hơn hoặc thêm sàn Tiki / FPT Shop / Lazada.
-                    </div>
-                  ) : (
-                    <div className="dtp-row-list">
-                      {compareData.items.map((it: DiscoveredProduct, idx: number) => {
-                        const isBest = idx === 0;
-                        return (
-                          <div key={`${it.platform}-${it.platform_item_id}-${idx}`} className={`dtp-row-item dtp-stack-mobile ${isBest ? "winner" : ""}`}>
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                              <div style={{ fontSize: 14, fontWeight: 700, color: "var(--dtp-ink)" }}>
-                                {it.title}
-                              </div>
-                              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4, fontSize: 12, color: "var(--dtp-muted)" }}>
-                                <span>
-                                  {formatPlatformName(it.platform)} • {it.shop_name}
-                                </span>
-                                {it.is_official_mall && <span style={{ color: "var(--dtp-good)", fontWeight: 600 }}>Chính hãng</span>}
-                                {it.has_freeship && (
-                                  <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-                                    <Truck size={12} aria-hidden="true" /> Freeship
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <div style={{ display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
-                              <div style={{ textAlign: "right" }}>
-                                <div
-                                  className="dtp-num"
-                                  style={{ fontSize: 16, fontWeight: 700, color: isBest ? "var(--dtp-good)" : "var(--dtp-ink)" }}
+                    {(bridgePlats.length > 0 || bridgeVouchers.length > 0) && (
+                      <div className="dtp-compare-bridge">
+                        <div style={{ fontSize: 13, fontWeight: 700, color: "var(--dtp-ink)" }}>
+                          So thêm giá &amp; săn mã cho &ldquo;{compareData.query}&rdquo; trên sàn khác:
+                        </div>
+                        <div className="dtp-compare-bridge-actions">
+                          {bridgePlats.map((bp) => (
+                            <a
+                              key={bp.platform}
+                              href={bp.search_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="dtp-btn-secondary"
+                              style={{ minHeight: 36, padding: "6px 12px", fontSize: 13, textDecoration: "none" }}
+                            >
+                              Tìm trên {bp.label || formatPlatformName(bp.platform)}
+                              <ExternalLink size={13} aria-hidden="true" />
+                            </a>
+                          ))}
+                          {bridgeVouchers.map((v, vIdx) => {
+                            const shortDesc =
+                              v.discount_vnd > 0
+                                ? `Giảm ${formatVndCompact(v.discount_vnd)}${v.shop_name ? ` (${v.shop_name})` : ""}`
+                                : v.label.slice(0, 36);
+                            if (v.code) {
+                              return (
+                                <button
+                                  key={`bridge-${v.code}-${vIdx}`}
+                                  type="button"
+                                  className="dtp-url-voucher-btn"
+                                  onClick={async () => {
+                                    const ok = await copyTextSafe(v.code);
+                                    if (ok) {
+                                      setCopiedCode(v.code);
+                                      showToast(`Đã sao chép mã ${v.code}`);
+                                      window.setTimeout(() => setCopiedCode(""), 2200);
+                                    } else {
+                                      showToast(`Mã giảm giá: ${v.code}`);
+                                    }
+                                  }}
                                 >
-                                  {formatPriceVnd(it.effective_price_vnd)}
+                                  {copiedCode === v.code ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                                  <span>{v.code}</span>
+                                  <span style={{ color: "var(--dtp-good)" }}>• {shortDesc}</span>
+                                </button>
+                              );
+                            }
+                            return null;
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {compareData.items.length === 0 ? (
+                      <div style={{ fontSize: 13, color: "var(--dtp-muted)" }}>
+                        Chưa thấy giá trực tiếp cho từ khóa này ở các cửa hàng theo dõi. Hãy thử từ khóa ngắn hơn (2–4 chữ) hoặc mở tìm kiếm trực tiếp phía trên.
+                      </div>
+                    ) : (
+                      <div className="dtp-row-list">
+                        {compareData.items.map((it: DiscoveredProduct, idx: number) => {
+                          const isBest = idx === 0;
+                          return (
+                            <div key={`${it.platform}-${it.platform_item_id}-${idx}`} className={`dtp-row-item dtp-stack-mobile ${isBest ? "winner" : ""}`}>
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ fontSize: 14, fontWeight: 700, color: "var(--dtp-ink)" }}>
+                                  {it.title}
                                 </div>
-                                {it.original_price_vnd > it.effective_price_vnd && (
-                                  <div className="dtp-price-strike dtp-num" style={{ marginLeft: 0, fontSize: 12 }}>
-                                    {formatPriceVnd(it.original_price_vnd)}
-                                  </div>
-                                )}
+                                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4, fontSize: 12, color: "var(--dtp-muted)" }}>
+                                  <span>
+                                    {formatPlatformName(it.platform)} • {it.shop_name}
+                                  </span>
+                                  {it.is_official_mall && <span style={{ color: "var(--dtp-good)", fontWeight: 600 }}>Chính hãng</span>}
+                                  {it.has_freeship && (
+                                    <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                                      <Truck size={12} aria-hidden="true" /> Freeship
+                                    </span>
+                                  )}
+                                </div>
                               </div>
-                              <a
-                                href={it.affiliate_url || it.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className={isBest ? "dtp-btn-cta" : "dtp-btn-secondary"}
-                                style={{ minHeight: 38, padding: "6px 12px", fontSize: 13 }}
-                              >
-                                Xem nơi bán <ExternalLink size={13} aria-hidden="true" />
-                              </a>
+                              <div style={{ display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
+                                <div style={{ textAlign: "right" }}>
+                                  <div
+                                    className="dtp-num"
+                                    style={{ fontSize: 16, fontWeight: 700, color: isBest ? "var(--dtp-good)" : "var(--dtp-ink)" }}
+                                  >
+                                    {formatPriceVnd(it.effective_price_vnd)}
+                                  </div>
+                                  {it.original_price_vnd > it.effective_price_vnd && (
+                                    <div className="dtp-price-strike dtp-num" style={{ marginLeft: 0, fontSize: 12 }}>
+                                      {formatPriceVnd(it.original_price_vnd)}
+                                    </div>
+                                  )}
+                                </div>
+                                <a
+                                  href={it.affiliate_url || it.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className={isBest ? "dtp-btn-cta" : "dtp-btn-secondary"}
+                                  style={{ minHeight: 38, padding: "6px 12px", fontSize: 13 }}
+                                >
+                                  Xem nơi bán <ExternalLink size={13} aria-hidden="true" />
+                                </a>
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -1450,6 +1885,30 @@ export default function PreviewApp() {
                       );
                     });
                   })()}
+                </div>
+
+                <div className="dtp-chips" style={{ marginTop: 8 }}>
+                  <button
+                    type="button"
+                    className={`dtp-chip ${voucherFilterMode === "all" ? "active" : ""}`}
+                    onClick={() => setVoucherFilterMode("all")}
+                  >
+                    Tất cả ưu đãi
+                  </button>
+                  <button
+                    type="button"
+                    className={`dtp-chip ${voucherFilterMode === "over50k" ? "good-active" : ""}`}
+                    onClick={() => setVoucherFilterMode("over50k")}
+                  >
+                    Giảm từ 50K+
+                  </button>
+                  <button
+                    type="button"
+                    className={`dtp-chip ${voucherFilterMode === "official" ? "good-active" : ""}`}
+                    onClick={() => setVoucherFilterMode("official")}
+                  >
+                    <ShieldCheck size={13} aria-hidden="true" /> Chính hãng / Mall
+                  </button>
                 </div>
               </div>
 

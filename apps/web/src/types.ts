@@ -234,6 +234,7 @@ export interface LiveCompareResponse {
   cheapest_item: DiscoveredProduct | null;
   platform_summaries: PlatformCompareSummary[];
   items: DiscoveredProduct[];
+  bridge_vouchers?: MatchedVoucherHint[];
 }
 
 export interface CompareTrackItemPayload {
@@ -641,3 +642,33 @@ export interface AffiliateViabilityReport {
   }>;
   gate_thresholds: Record<string, number>;
 }
+
+export interface UrlResolveResponse {
+  input_url: string;
+  resolved_url: string;
+  clean_url: string;
+  platform: string;
+  platform_label: string;
+  shop_id: string;
+  item_id: string;
+  platform_item_id: string;
+  resolution_status:
+    | "matched_watchlist"
+    | "fetched_live"
+    | "resolved_slug_only"
+    | "resolved_id_only"
+    | string;
+  matched_sku_id: number | null;
+  title: string;
+  shop_name: string;
+  thumbnail_url: string;
+  selling_price_vnd: number | null;
+  original_price_vnd: number | null;
+  voucher_discount_vnd: number;
+  effective_price_vnd: number | null;
+  affiliate_url: string;
+  suggested_query: string;
+  note_vi: string;
+  matched_vouchers: MatchedVoucherHint[];
+}
+

@@ -99,6 +99,21 @@ export function computeListDiscountPct(item: Pick<WatchlistItem, "original_price
   return Math.round(((item.original_price_vnd - item.effective_public_price_vnd) / item.original_price_vnd) * 100);
 }
 
+export function cleanPeerShopLabel(raw: string | null | undefined): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return "";
+  const m = trimmed.match(/^(.*?)\s*\(([a-z0-9_]+)\)$/i);
+  if (!m) return trimmed;
+  const shopPart = m[1].trim();
+  const platCode = m[2].toLowerCase();
+  const platLabel = formatPlatformName(platCode);
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  if (!shopPart || norm(shopPart) === norm(platLabel) || norm(shopPart) === norm(platCode)) {
+    return platLabel;
+  }
+  return `${shopPart} (${platLabel})`;
+}
+
 export function plainVerdict(
   item: Pick<
     WatchlistItem,
@@ -116,7 +131,7 @@ export function plainVerdict(
         "clean_observed_days" | "peer_count" | "peer_min_price_vnd" | "peer_min_shop"
       >
     >,
-  cleanObservedDays?: number
+  _cleanObservedDays?: number
 ): FriendlyVerdict {
   const eff = item.effective_public_price_vnd;
   const old = item.old_normal_price_vnd;
@@ -192,36 +207,70 @@ export function plainVerdict(
     };
   }
 
-  const rawDays = cleanObservedDays ?? item.clean_observed_days ?? 1;
-  const days = Math.max(1, Math.round(rawDays));
   const listPct = computeListDiscountPct(item);
-  const remainDays = Math.max(1, 7 - days);
-
-  let coldSubline = `Đang ghi nhận giá hàng ngày; cần thêm ${remainDays} ngày để lập mốc 90d.`;
-  if (
+  const cleanShop = cleanPeerShopLabel(item.peer_min_shop);
+  const hasPeerComp =
+    (item.peer_count ?? 0) > 0 &&
     item.peer_min_price_vnd !== null &&
     item.peer_min_price_vnd !== undefined &&
-    eff !== null &&
-    item.peer_min_price_vnd < eff
-  ) {
-    coldSubline = `Nơi khác (${item.peer_min_shop || "cùng mẫu"}) hiện rẻ hơn ${formatPriceVnd(eff - item.peer_min_price_vnd)}.`;
-  } else if (eff !== null && eff >= 1_500_000) {
+    eff !== null;
+
+  let bestPayNet: number | null = null;
+  if (eff !== null && eff >= 1_500_000) {
     const tips = computePaymentTips(eff).filter((t) => !t.label.includes("Trả góp"));
-    const bestNet = tips.length > 0 ? Math.min(...tips.map((t) => t.netPriceVnd)) : null;
-    if (bestNet !== null && bestNet < eff) {
-      coldSubline = `Thanh toán ví/thẻ còn ${formatPriceVnd(bestNet)}; gom thêm ${remainDays} ngày lịch sử.`;
-    } else if (listPct) {
-      coldSubline = `Thấp hơn niêm yết hãng -${listPct}%; gom thêm ${remainDays} ngày để chốt đáy 90d.`;
+    if (tips.length > 0) {
+      bestPayNet = Math.min(...tips.map((t) => t.netPriceVnd));
     }
-  } else if (listPct) {
-    coldSubline = `Thấp hơn niêm yết hãng -${listPct}%; gom thêm ${remainDays} ngày để chốt đáy 90d.`;
+  }
+
+  if (hasPeerComp && eff !== null && eff <= (item.peer_min_price_vnd as number)) {
+    return {
+      badge: "Giá tốt nhất nhóm",
+      headline: "Đang rẻ nhất trong nhóm cùng mẫu",
+      subline:
+        bestPayNet !== null && bestPayNet < eff
+          ? `Thanh toán ví/thẻ còn ${formatPriceVnd(bestPayNet)} — rẻ nhất nhóm đối chiếu.`
+          : "Đang có giá thấp nhất trong nhóm cửa hàng đối chiếu hôm nay.",
+      tone: "good",
+      showListDiscountPct: listPct !== null && listPct > 0,
+    };
+  }
+
+  if (hasPeerComp && eff !== null && (item.peer_min_price_vnd as number) < eff) {
+    return {
+      badge: "Có nơi rẻ hơn",
+      headline: "Cùng mẫu đang có nơi bán tốt hơn",
+      subline: `Nơi khác (${cleanShop || "cùng mẫu"}) hiện rẻ hơn ${formatPriceVnd(eff - (item.peer_min_price_vnd as number))}.`,
+      tone: "neutral",
+      showListDiscountPct: listPct !== null && listPct > 0,
+    };
+  }
+
+  if (listPct !== null && listPct >= 15) {
+    return {
+      badge: `Giảm sâu -${listPct}% hãng`,
+      headline: `Thấp hơn giá niêm yết hãng ${listPct}%`,
+      subline:
+        bestPayNet !== null && eff !== null && bestPayNet < eff
+          ? `Thanh toán ví/thẻ còn ${formatPriceVnd(bestPayNet)}; giá bán công khai hôm nay.`
+          : "Giá bán công khai hôm nay thấp hơn rõ rệt so với giá hãng.",
+      tone: "good",
+      showListDiscountPct: true,
+    };
+  }
+
+  let fallbackSubline = "Giá niêm yết công khai, đối chiếu trực tiếp tại trang bán.";
+  if (bestPayNet !== null && eff !== null && bestPayNet < eff) {
+    fallbackSubline = `Thanh toán ví/thẻ còn ${formatPriceVnd(bestPayNet)}; giá bán công khai hôm nay.`;
+  } else if (listPct !== null && listPct > 0) {
+    fallbackSubline = `Thấp hơn niêm yết hãng -${listPct}%; giá công khai hôm nay.`;
   }
 
   return {
-    badge: `Mới theo dõi (${days}/7 ngày)`,
-    headline: `Đang tích lũy lịch sử giá (${days}/7 ngày đầu)`,
-    subline: coldSubline,
-    tone: "info",
+    badge: "Giá hôm nay",
+    headline: "Giá bán công khai hôm nay",
+    subline: fallbackSubline,
+    tone: "neutral",
     showListDiscountPct: listPct !== null && listPct > 0,
   };
 }

@@ -175,3 +175,113 @@ async def fetch_shopee_xtra_offers(
     finally:
         if owns_client:
             await http.aclose()
+
+
+async def fetch_shopee_offer_by_item(
+    app_id: str,
+    secret: str,
+    platform_item_id: str,
+    *,
+    client: httpx.AsyncClient | None = None,
+) -> dict | None:
+    """Query official Shopee Affiliate GraphQL productOfferV2 for a specific shop/item ID."""
+    clean_app = app_id.strip()
+    clean_sec = secret.strip()
+    raw_id = (platform_item_id or "").strip()
+    if not clean_app or not clean_sec or not raw_id:
+        return None
+
+    if "." in raw_id:
+        shop_str, item_str = raw_id.split(".", 1)
+    else:
+        shop_str, item_str = "", raw_id
+    shop_str = shop_str.strip()
+    item_str = item_str.strip()
+    if not item_str.isdigit():
+        return None
+
+    variables: dict = {"itemId": int(item_str)}
+    if shop_str.isdigit():
+        variables["shopId"] = int(shop_str)
+        query = """
+        query($itemId: Int64, $shopId: Int64) {
+          productOfferV2(itemId: $itemId, shopId: $shopId, page: 1, limit: 1) {
+            nodes {
+              itemId
+              shopId
+              productName
+              shopName
+              priceMin
+              imageUrl
+              productLink
+              offerLink
+            }
+          }
+        }
+        """
+    else:
+        query = """
+        query($itemId: Int64) {
+          productOfferV2(itemId: $itemId, page: 1, limit: 1) {
+            nodes {
+              itemId
+              shopId
+              productName
+              shopName
+              priceMin
+              imageUrl
+              productLink
+              offerLink
+            }
+          }
+        }
+        """
+
+    payload_json = json.dumps(
+        {"query": query, "variables": variables}, separators=(",", ":"), ensure_ascii=False
+    )
+    auth_header = build_shopee_graphql_auth_header(clean_app, clean_sec, payload_json)
+
+    owns_client = client is None
+    http = client or httpx.AsyncClient(timeout=8.0)
+    try:
+        resp = await http.post(
+            SHOPEE_AFFILIATE_GRAPHQL_VN_URL,
+            content=payload_json.encode("utf-8"),
+            headers={
+                "Authorization": auth_header,
+                "Content-Type": "application/json",
+                "User-Agent": "DealTruthVN/1.0",
+            },
+        )
+        if resp.status_code >= 400:
+            return None
+        body = resp.json()
+        if not isinstance(body, dict) or body.get("errors"):
+            return None
+        nodes = ((body.get("data") or {}).get("productOfferV2") or {}).get("nodes") or []
+        if not isinstance(nodes, list) or not nodes or not isinstance(nodes[0], dict):
+            return None
+        n = nodes[0]
+        title = str(n.get("productName") or "").strip()
+        if not title:
+            return None
+        try:
+            price_vnd = round(float(n.get("priceMin") or 0))
+        except (TypeError, ValueError):
+            price_vnd = 0
+        return {
+            "item_id": str(n.get("itemId") or item_str),
+            "shop_id": str(n.get("shopId") or shop_str),
+            "product_name": title,
+            "shop_name": str(n.get("shopName") or "Shopee").strip(),
+            "price_min_vnd": max(0, price_vnd),
+            "image_url": str(n.get("imageUrl") or "").strip(),
+            "product_link": str(n.get("productLink") or "").strip(),
+            "offer_link": str(n.get("offerLink") or "").strip(),
+        }
+    except Exception:  # noqa: BLE001
+        return None
+    finally:
+        if owns_client:
+            await http.aclose()

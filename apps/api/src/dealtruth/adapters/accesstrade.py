@@ -480,3 +480,61 @@ def match_vouchers_for_product(
 
     best_cash_disc = max((h["discount_vnd"] for _, h in eligible), default=0)
     return matched_hints[:4], best_cash_disc
+
+
+async def fetch_accesstrade_shopee_datafeed_item(
+    api_key: str,
+    platform_item_id: str,
+    *,
+    client: httpx.AsyncClient | None = None,
+) -> dict | None:
+    """Look up Shopee item metadata/price from official AccessTrade /v1/datafeeds if indexed."""
+    clean_key = api_key.strip()
+    item_str = (platform_item_id or "").split(".")[-1].strip()
+    if not clean_key or not item_str.isdigit():
+        return None
+
+    owns_client = client is None
+    http = client or httpx.AsyncClient(timeout=4.0)
+    try:
+        resp = await http.get(
+            "https://api.accesstrade.vn/v1/datafeeds",
+            params={"domain": "shopee.vn", "product_id": f"322_{item_str}", "limit": 1},
+            headers={
+                "Authorization": f"Token {clean_key}",
+                "User-Agent": "DealTruthVN/1.0",
+            },
+        )
+        if resp.status_code != 200:
+            return None
+        body = resp.json()
+        rows = body.get("data") if isinstance(body, dict) else None
+        if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+            return None
+        row = rows[0]
+        if not str(row.get("product_id") or "").endswith(f"_{item_str}"):
+            return None
+        name = str(row.get("name") or "").strip()
+        if not name:
+            return None
+        try:
+            sell = max(0, round(float(row.get("price") or 0)))
+        except (TypeError, ValueError):
+            sell = 0
+        try:
+            disc_amt = max(0, round(float(row.get("discount_amount") or 0)))
+        except (TypeError, ValueError):
+            disc_amt = 0
+        orig = max(sell, sell + disc_amt) if sell > 0 else 0
+        return {
+            "title": name,
+            "selling_price_vnd": sell,
+            "original_price_vnd": orig,
+            "thumbnail_url": str(row.get("image") or "").strip(),
+            "aff_link": str(row.get("aff_link") or "").strip(),
+        }
+    except Exception:  # noqa: BLE001
+        return None
+    finally:
+        if owns_client:
+            await http.aclose()

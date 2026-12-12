@@ -840,6 +840,19 @@ def _build_pg_blocking_stmt(listing_sig: ProductSignature, category: str):
         func.similarity(CanonicalProduct.normalized_name, q),
         func.similarity(func.lower(CanonicalProduct.name), q),
     )
+    match_clauses = [
+        func.similarity(CanonicalProduct.normalized_name, q) >= 0.30,
+        and_(
+            CanonicalProduct.normalized_name == "",
+            func.similarity(func.lower(CanonicalProduct.name), q) >= 0.30,
+        ),
+    ]
+    norm_mc = _norm_model_code(listing_sig.model_code)
+    if norm_mc:
+        match_clauses.append(
+            func.regexp_replace(func.upper(CanonicalProduct.model_code), r"[^A-Z0-9]", "", "g")
+            == norm_mc
+        )
     stmt = (
         select(
             CanonicalProduct.id,
@@ -853,13 +866,7 @@ def _build_pg_blocking_stmt(listing_sig: ProductSignature, category: str):
         )
         .where(
             CanonicalProduct.category == category,
-            or_(
-                func.similarity(CanonicalProduct.normalized_name, q) >= 0.30,
-                and_(
-                    CanonicalProduct.normalized_name == "",
-                    func.similarity(func.lower(CanonicalProduct.name), q) >= 0.30,
-                ),
-            ),
+            or_(*match_clauses),
         )
     )
     if listing_sig.brand:

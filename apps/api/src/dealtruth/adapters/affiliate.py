@@ -7,7 +7,7 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from urllib.parse import quote, unquote, urljoin, urlparse
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urljoin, urlparse, urlunparse
 
 import httpx
 
@@ -105,7 +105,13 @@ async def resolve_commerce_url(
     raw_url: str, client: httpx.AsyncClient | None = None
 ) -> str:
     """Validate commerce URL and safely expand shortlinks with per-hop host allowlisting."""
-    cleaned = raw_url.strip()
+    cleaned = (raw_url or "").strip()
+    if (
+        cleaned
+        and "://" not in cleaned
+        and re.match(r"^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?:[/?#:]|$)", cleaned)
+    ):
+        cleaned = f"https://{cleaned}"
     parsed = urlparse(cleaned)
     if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
         raise ValueError("URL không hợp lệ: chỉ hỗ trợ liên kết http/https.")
@@ -602,20 +608,65 @@ async def fetch_accesstrade_orders(
     }
 
 
-def extract_title_from_url_slug(url: str) -> str:
-    """Extract clean readable product title from marketplace URL slug when server fetch is blocked."""
-    parsed = urlparse(url)
+_TRACKING_QUERY_PARAMS: frozenset[str] = frozenset(
+    {
+        "d_id",
+        "uls_trackid",
+        "sp_atk",
+        "xptdk",
+        "mmp_pid",
+        "gclid",
+        "fbclid",
+        "aff_sid",
+        "share_channel_code",
+    }
+)
+_GENERIC_SLUG_WORDS: frozenset[str] = frozenset({"product", "products", "item"})
+
+
+def strip_tracking_query_params(url: str) -> str:
+    """Remove marketing/share tracking query parameters while keeping functional params (e.g. spid)."""
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    parsed = urlparse(raw)
+    if not parsed.query:
+        return raw.split("#", 1)[0]
+    kept = [
+        (k, v)
+        for k, v in parse_qsl(parsed.query, keep_blank_values=False)
+        if not k.lower().startswith("utm_") and k.lower() not in _TRACKING_QUERY_PARAMS
+    ]
+    return urlunparse(parsed._replace(query=urlencode(kept, doseq=True), fragment=""))
+
+
+def extract_product_slug_query(url: str) -> str:
+    """Extract readable alphabetic product keywords from URL slug, returning '' for ID-only paths."""
+    parsed = urlparse((url or "").strip())
     path = unquote(parsed.path or "").strip("/")
     if not path:
-        return parsed.hostname or "Sản phẩm sàn TMĐT"
+        return ""
 
     segment = path.split("/")[-1]
     segment = re.sub(r"\.html?$", "", segment, flags=re.IGNORECASE)
-    segment = re.sub(r"-i\.\d+\.\d+$", "", segment)
-    segment = re.sub(r"-i\d+(?:-s\d+)?$", "", segment)
-    segment = re.sub(r"-p\d+$", "", segment)
+    segment = re.sub(r"(?:^|-)i\.\d+\.\d+$", "", segment, flags=re.IGNORECASE)
+    segment = re.sub(r"(?:^|-)i\d+(?:-s\d+)?$", "", segment, flags=re.IGNORECASE)
+    segment = re.sub(r"(?:^|-)p\d+$", "", segment, flags=re.IGNORECASE)
     cleaned = re.sub(r"[-_]+", " ", segment).strip()
-    if len(cleaned) < 4:
+    if (
+        len(cleaned) < 4
+        or not any(ch.isalpha() for ch in cleaned)
+        or cleaned.lower() in _GENERIC_SLUG_WORDS
+    ):
+        return ""
+    return cleaned
+
+
+def extract_title_from_url_slug(url: str) -> str:
+    """Extract clean readable product title from marketplace URL slug when server fetch is blocked."""
+    cleaned = extract_product_slug_query(url)
+    if not cleaned:
+        parsed = urlparse(url)
         return parsed.hostname or "Sản phẩm sàn TMĐT"
     return cleaned[:1].upper() + cleaned[1:]
 
@@ -720,7 +771,8 @@ def select_vouchers_without_price(
     from dealtruth.adapters.accesstrade import _shop_matches, normalize_shop_name
 
     shop_norm = normalize_shop_name(shop_name)
-    scored: list[tuple[int, int, dict]] = []
+    official_markers = ("official", "mall", "chính hãng", "trading", "flagship")
+    scored: list[tuple[int, int, int, int, int, dict]] = []
 
     for v in vouchers:
         if v.platform != platform or v.discount_value <= 0:
@@ -728,7 +780,8 @@ def select_vouchers_without_price(
         is_shop_hit = bool(shop_norm and v.scope == "shop_public" and _shop_matches(v.shop_name_norm, shop_norm))
         if v.scope == "shop_public" and not is_shop_hit and shop_norm:
             continue
-        if v.scope == "platform_public" and v.category_hint not in ("all", category):
+        v_cat = (getattr(v, "category_hint", "") or "all").strip() or "all"
+        if not is_shop_hit and category not in ("", "all") and v_cat not in ("all", category):
             continue
 
         min_s = f"{v.min_spend_vnd:,.0f}đ".replace(",", ".")
@@ -736,7 +789,7 @@ def select_vouchers_without_price(
         if v.discount_type == "percent":
             cap = f" tối đa {v.max_discount_vnd:,.0f}đ".replace(",", ".") if v.max_discount_vnd else ""
             label = f"Giảm {v.discount_value:g}%{cap} (đơn từ {min_s}){code_part}"
-            est_val = round(v.max_discount_vnd or v.discount_value * 2_000)
+            est_val = round(v.max_discount_vnd or v.discount_value * 1_500)
         elif v.discount_type == "coins":
             xu_s = f"{round(v.discount_value):,}".replace(",", ".")
             label = f"Hoàn {xu_s} Xu (đơn từ {min_s}){code_part}"
@@ -746,7 +799,19 @@ def select_vouchers_without_price(
             label = f"Giảm {disc_s}đ (đơn từ {min_s}){code_part}"
             est_val = round(v.discount_value)
 
+        clean_shop = (getattr(v, "shop_name", "") or "").strip()
+        if v.scope == "shop_public" and clean_shop and not label.startswith("["):
+            label = f"[{clean_shop}] {label}"
+
         scope_rank = 3 if is_shop_hit else (2 if v.scope == "platform_public" else 1)
+        hay_lower = f"{clean_shop} {getattr(v, 'title', '') or ''}".lower()
+        shop_quality = (
+            2
+            if v.scope == "platform_public"
+            else (1 if any(m in hay_lower for m in official_markers) else 0)
+        )
+        high_value_flag = 1 if est_val >= 15_000 else 0
+        cat_match = 1 if (category not in ("", "all") and v_cat == category) else 0
         hint = {
             "code": v.coupon_code,
             "scope": v.scope,
@@ -758,10 +823,10 @@ def select_vouchers_without_price(
             "aff_link": v.aff_link or v.link,
             "end_time": v.end_time,
         }
-        scored.append((scope_rank, est_val, hint))
+        scored.append((scope_rank, shop_quality, high_value_flag, cat_match, est_val, hint))
 
-    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
-    return [item[2] for item in scored[:limit]]
+    scored.sort(key=lambda item: item[:5], reverse=True)
+    return [item[5] for item in scored[:limit]]
 
 
 async def convert_product_link_core(

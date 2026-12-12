@@ -204,3 +204,112 @@ def test_resolve_tracked_buy_link_prefers_go_path_when_public_base_url_set() -> 
         == "https://shorten.asia/abc123"
     )
 
+
+def test_slug_helpers_ignore_numeric_only_paths_and_strip_tracking_params() -> None:
+    assert (
+        aff_mod.extract_title_from_url_slug("https://shopee.vn/product/277366270/12920723865")
+        == "shopee.vn"
+    )
+    assert aff_mod.extract_product_slug_query("https://shopee.vn/product/277366270/12920723865") == ""
+    assert (
+        aff_mod.extract_product_slug_query(
+            "https://shopee.vn/Loa-Bluetooth-JBL-Go-4-i.88201679.25912345678"
+        )
+        == "Loa Bluetooth JBL Go 4"
+    )
+    assert (
+        aff_mod.strip_tracking_query_params(
+            "https://shopee.vn/product/277366270/12920723865?d_id=1157d&uls_trackid=57bg&utm_content=abc"
+        )
+        == "https://shopee.vn/product/277366270/12920723865"
+    )
+    assert (
+        aff_mod.strip_tracking_query_params(
+            "https://tiki.vn/tai-nghe-p12345.html?spid=9988&utm_source=zalo"
+        )
+        == "https://tiki.vn/tai-nghe-p12345.html?spid=9988"
+    )
+
+
+def test_select_vouchers_without_price_prioritizes_official_high_value_and_prefixes_shop() -> None:
+    from types import SimpleNamespace
+
+    vouchers = [
+        SimpleNamespace(
+            platform="shopee",
+            scope="shop_public",
+            shop_name="Shop Lẻ Giá Rẻ",
+            shop_name_norm="shop le gia re",
+            coupon_code="MINI5K",
+            title="[Shop Lẻ Giá Rẻ]-Giảm 5,000 VNĐ cho đơn tối thiểu 99,000 VNĐ",
+            discount_type="fixed_vnd",
+            discount_value=5_000.0,
+            max_discount_vnd=5_000,
+            min_spend_vnd=99_000,
+            category_hint="all",
+            aff_link="https://go.isclix.com/deep_link/1",
+            link="",
+            end_time="2026-12-31",
+        ),
+        SimpleNamespace(
+            platform="shopee",
+            scope="shop_public",
+            shop_name="Kangaroo Official Store",
+            shop_name_norm="kangaroo official store",
+            coupon_code="KANGA500",
+            title="[Kangaroo Official Store]-Giảm 10%-tối đa 500,000 VNĐ cho đơn tối thiểu 2,000,000 VNĐ",
+            discount_type="percent",
+            discount_value=10.0,
+            max_discount_vnd=500_000,
+            min_spend_vnd=2_000_000,
+            category_hint="all",
+            aff_link="https://go.isclix.com/deep_link/2",
+            link="",
+            end_time="2026-12-31",
+        ),
+    ]
+    hints = aff_mod.select_vouchers_without_price("shopee", "", "all", vouchers, limit=2)
+    assert [h["code"] for h in hints] == ["KANGA500", "MINI5K"]
+    assert hints[0]["label"].startswith("[Kangaroo Official Store]")
+
+
+def test_extract_product_slug_query_strips_bare_id_only_paths_and_select_vouchers_respects_category() -> None:
+    assert aff_mod.extract_product_slug_query("https://www.lazada.vn/products/i99887766.html") == ""
+    assert (
+        aff_mod.extract_product_slug_query("https://www.lazada.vn/products/i99887766-s112233.html")
+        == ""
+    )
+    assert aff_mod.extract_product_slug_query("https://tiki.vn/p276117999.html") == ""
+
+    def _mk(code: str, shop: str, cat: str, val: float) -> SimpleNamespace:
+        return SimpleNamespace(
+            platform="shopee",
+            scope="shop_public",
+            shop_name=shop,
+            shop_name_norm=shop.lower(),
+            coupon_code=code,
+            title=f"[{shop}] Giảm {int(val):,}đ",
+            discount_type="fixed_vnd",
+            discount_value=val,
+            max_discount_vnd=int(val),
+            min_spend_vnd=500_000,
+            category_hint=cat,
+            aff_link="https://go.isclix.com/deep_link/9",
+            link="",
+            end_time="2026-12-31",
+        )
+
+    tech_official_500k = _mk("TECH500", "Huawei Official Store", "tech_appliance", 500_000.0)
+    all_official_100k = _mk("ALL100", "General Official Store", "all", 100_000.0)
+    fmcg_official_80k = _mk("FMCG80", "Beauty Official Store", "cosmetics_fmcg", 80_000.0)
+
+    picked = aff_mod.select_vouchers_without_price(
+        "shopee",
+        "",
+        "cosmetics_fmcg",
+        [tech_official_500k, all_official_100k, fmcg_official_80k],
+        limit=3,
+    )
+    assert [h["code"] for h in picked] == ["FMCG80", "ALL100"]
+
+

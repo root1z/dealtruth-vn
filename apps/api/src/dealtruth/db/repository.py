@@ -5,7 +5,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
-from sqlalchemy import case, func, or_, select, update
+from sqlalchemy import Float, case, cast, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -872,6 +872,65 @@ async def upsert_voucher_offers(
     return inserted, updated
 
 
+_OFFICIAL_VOUCHER_MARKERS = ("official", "mall", "chính hãng", "trading", "flagship")
+
+
+def _voucher_rank_order_clauses() -> tuple:
+    official_cond = or_(
+        *(
+            or_(VoucherOffer.shop_name.ilike(f"%{kw}%"), VoucherOffer.title.ilike(f"%{kw}%"))
+            for kw in _OFFICIAL_VOUCHER_MARKERS
+        )
+    )
+    scope_rank = case(
+        (VoucherOffer.scope == "platform_public", 0),
+        (official_cond, 1),
+        else_=2,
+    )
+    est_saving = case(
+        (VoucherOffer.discount_type == "fixed_vnd", VoucherOffer.discount_value),
+        (
+            VoucherOffer.discount_type == "percent",
+            func.coalesce(
+                cast(VoucherOffer.max_discount_vnd, Float),
+                VoucherOffer.discount_value * 1500.0,
+            ),
+        ),
+        else_=VoucherOffer.discount_value * 0.2,
+    )
+    low_value_rank = case((est_saving >= 15000.0, 0), else_=1)
+    return (
+        scope_rank.asc(),
+        low_value_rank.asc(),
+        est_saving.desc(),
+        VoucherOffer.synced_at.desc(),
+        VoucherOffer.id.desc(),
+    )
+
+
+def _voucher_py_rank_key(v: VoucherOffer) -> tuple[int, int, float, float, int]:
+    hay = f"{v.shop_name or ''} {v.title or ''}".lower()
+    if v.scope == "platform_public":
+        scope_rank = 0
+    elif any(kw in hay for kw in _OFFICIAL_VOUCHER_MARKERS):
+        scope_rank = 1
+    else:
+        scope_rank = 2
+
+    if v.discount_type == "fixed_vnd":
+        est_saving = float(v.discount_value or 0.0)
+    elif v.discount_type == "percent":
+        est_saving = float(
+            v.max_discount_vnd if v.max_discount_vnd is not None else (v.discount_value or 0.0) * 1500.0
+        )
+    else:
+        est_saving = float((v.discount_value or 0.0) * 0.2)
+
+    low_value_rank = 0 if est_saving >= 15000.0 else 1
+    synced_ts = v.synced_at.timestamp() if v.synced_at is not None else 0.0
+    return (scope_rank, low_value_rank, -est_saving, -synced_ts, -int(v.id))
+
+
 async def query_voucher_offers(
     session: AsyncSession,
     *,
@@ -881,19 +940,63 @@ async def query_voucher_offers(
     limit: int = 60,
 ) -> list[VoucherOffer]:
     today_iso = _today_vn_iso()
-    scope_rank = case((VoucherOffer.scope == "platform_public", 0), else_=1)
-    stmt = (
-        select(VoucherOffer)
-        .where(VoucherOffer.active.is_(True), _not_expired_clause(today_iso))
-        .order_by(scope_rank.asc(), VoucherOffer.synced_at.desc(), VoucherOffer.id.desc())
-        .limit(max(1, min(limit, 200)))
-    )
+    capped_limit = max(1, min(limit, 200))
+    order_clauses = _voucher_rank_order_clauses()
+    base_filters = [VoucherOffer.active.is_(True), _not_expired_clause(today_iso)]
+    if scope and scope != "ALL":
+        base_filters.append(VoucherOffer.scope == scope)
+
+    q_clean = (q or "").strip()
+    if (not platform or platform == "ALL") and not q_clean and capped_limit >= 2:
+        active_plats = list(
+            (
+                await session.scalars(
+                    select(VoucherOffer.platform)
+                    .where(*base_filters)
+                    .distinct()
+                    .order_by(VoucherOffer.platform.asc())
+                )
+            ).all()
+        )
+        if len(active_plats) > 1:
+            per_plat = max(1, (capped_limit + len(active_plats) - 1) // len(active_plats))
+            collected: list[VoucherOffer] = []
+            seen_ids: set[int] = set()
+            for plat in active_plats:
+                rows = list(
+                    (
+                        await session.scalars(
+                            select(VoucherOffer)
+                            .where(*base_filters, VoucherOffer.platform == plat)
+                            .order_by(*order_clauses)
+                            .limit(per_plat)
+                        )
+                    ).all()
+                )
+                for r in rows:
+                    if r.id not in seen_ids:
+                        seen_ids.add(r.id)
+                        collected.append(r)
+            if len(collected) < capped_limit:
+                extra_stmt = select(VoucherOffer).where(*base_filters)
+                if seen_ids:
+                    extra_stmt = extra_stmt.where(VoucherOffer.id.notin_(seen_ids))
+                extra_rows = list(
+                    (
+                        await session.scalars(
+                            extra_stmt.order_by(*order_clauses).limit(capped_limit - len(collected))
+                        )
+                    ).all()
+                )
+                collected.extend(extra_rows)
+            collected.sort(key=_voucher_py_rank_key)
+            return collected[:capped_limit]
+
+    stmt = select(VoucherOffer).where(*base_filters).order_by(*order_clauses).limit(capped_limit)
     if platform and platform != "ALL":
         stmt = stmt.where(VoucherOffer.platform == platform)
-    if scope and scope != "ALL":
-        stmt = stmt.where(VoucherOffer.scope == scope)
-    if q and q.strip():
-        pat = f"%{q.strip()}%"
+    if q_clean:
+        pat = f"%{q_clean}%"
         stmt = stmt.where(
             or_(
                 VoucherOffer.title.ilike(pat),

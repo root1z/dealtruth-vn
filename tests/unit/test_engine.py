@@ -339,3 +339,38 @@ def test_two_variant_bait_sku_detection():
     hist = [_obs(now, d, 29_000, 50_000) for d in range(10, 0, -1)]
     res = evaluate_sku_deal(_obs(now, 0, 29_000, 50_000), hist, now_ts=now, listing_peer_selling_prices=[600_000])
     assert any(t.code == TrapCode.T4_BAIT_SKU_DRIFT for t in res.traps)
+
+
+def test_cross_shop_dedupes_identical_platform_shop_label_and_formats_distinct_shop():
+    from dealtruth.engine.detector import _evaluate_cross_shop
+
+    now = datetime(2026, 12, 12, 0, 10, tzinfo=UTC)
+    same_name_summary = _evaluate_cross_shop(
+        6_490_000,
+        [
+            CrossShopQuote(
+                platform=Platform.CELLPHONES,
+                shop_name="CellphoneS",
+                is_official_mall=True,
+                effective_public_price_vnd=5_990_000,
+                selling_price_vnd=5_990_000,
+                observed_at=now,
+            )
+        ],
+    )
+    assert same_name_summary.min_peer_shop == "CellphoneS"
+
+    distinct_shop_summary = _evaluate_cross_shop(
+        1_200_000,
+        [
+            CrossShopQuote(
+                platform=Platform.TIKI,
+                shop_name="Tiki Trading",
+                is_official_mall=True,
+                effective_public_price_vnd=990_000,
+                selling_price_vnd=990_000,
+                observed_at=now,
+            )
+        ],
+    )
+    assert distinct_shop_summary.min_peer_shop == "Tiki Trading (Tiki)"

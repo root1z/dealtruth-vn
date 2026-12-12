@@ -5,10 +5,10 @@ import {
   BellRing,
   CheckCircle2,
   ChevronDown,
-  Clock,
   ExternalLink,
   GitCompare,
   ShieldCheck,
+  Tag,
   X,
 } from "lucide-react";
 import type { SkuDeepDive, WatchlistItem } from "../types";
@@ -96,6 +96,9 @@ export function PreviewDetailDrawer({
     old_normal_price_vnd: oldNormal,
     min_90d_price_vnd: min90,
     original_price_vnd: origPrice,
+    peer_count: item.peer_count,
+    peer_min_price_vnd: item.peer_min_price_vnd,
+    peer_min_shop: item.peer_min_shop,
   };
 
   const verdict = plainVerdict(mergedForVerdict, cleanDays);
@@ -194,7 +197,7 @@ export function PreviewDetailDrawer({
             ) : verdict.tone === "bad" ? (
               <AlertTriangle size={18} color="#7a1210" style={{ marginTop: 2, flexShrink: 0 }} aria-hidden="true" />
             ) : (
-              <Clock size={18} color="#4b3bc9" style={{ marginTop: 2, flexShrink: 0 }} aria-hidden="true" />
+              <Tag size={18} color="#4b3bc9" style={{ marginTop: 2, flexShrink: 0 }} aria-hidden="true" />
             )}
             <div>
               <div style={{ fontSize: 14, fontWeight: 700, color: verdictBannerStyle.color }}>{verdict.headline}</div>
@@ -284,67 +287,31 @@ export function PreviewDetailDrawer({
           </div>
         </div>
 
-        {/* Section 2: Step Price History OR Friendly Cold-Start Status */}
-        <div className="dtp-drawer-section">
-          <h2 className="dtp-section-h2">Lịch sử giá thực tế</h2>
-          {loading && !detail ? (
-            <div style={{ padding: "20px 0", color: "var(--dtp-muted)", fontSize: 13 }}>Đang tải dữ liệu giá chi tiết...</div>
-          ) : errorMsg && !detail ? (
+        {/* Section 2: Step Price History (rendered only once real multi-point history exists) */}
+        {errorMsg && !detail && (
+          <div className="dtp-drawer-section">
             <div style={{ color: "var(--dtp-bad)", fontSize: 13 }}>{errorMsg}</div>
-          ) : hasRealChart ? (
-            <>
-              <StepPriceChart
-                series={activeSeries}
-                oldNormalVnd={oldNormal}
-                min90Vnd={min90}
-                tone={verdict.tone}
-                isDemoOverlay={Boolean(simPatch)}
-              />
-              {!simPatch && cleanDays < 7 && (
-                <div className="dtp-chart-progress-note dtp-num">
-                  <span>
-                    Đang tích lũy lịch sử ({cleanDays}/7 ngày tối thiểu) • Hiển thị {activeSeries.length} mốc giá thực đã ghi nhận
-                  </span>
-                </div>
-              )}
-            </>
-          ) : (
-            <div
-              style={{
-                padding: "14px 16px",
-                borderRadius: 14,
-                background: "var(--dtp-info-bg)",
-                border: "3px solid var(--dtp-border)",
-                boxShadow: "4px 4px 0 #17140d",
-                display: "flex",
-                flexDirection: "column",
-                gap: 10,
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                <span style={{ fontSize: 13.5, fontWeight: 700, color: "var(--dtp-info)" }}>
-                  Mới theo dõi {cleanDays} / 7 ngày để dựng biểu đồ 90 ngày
-                </span>
-                <span className="dtp-num" style={{ fontSize: 12.5, fontWeight: 700, color: "var(--dtp-info)" }}>
-                  {Math.min(100, Math.round((cleanDays / 7) * 100))}%
+          </div>
+        )}
+        {hasRealChart && (
+          <div className="dtp-drawer-section">
+            <h2 className="dtp-section-h2">Lịch sử giá thực tế</h2>
+            <StepPriceChart
+              series={activeSeries}
+              oldNormalVnd={oldNormal}
+              min90Vnd={min90}
+              tone={verdict.tone}
+              isDemoOverlay={Boolean(simPatch)}
+            />
+            {!simPatch && cleanDays < 7 && (
+              <div className="dtp-chart-progress-note dtp-num">
+                <span>
+                  Biểu đồ ghi nhận {activeSeries.length} mốc biến động giá thực tế gần nhất
                 </span>
               </div>
-              <div style={{ height: 10, borderRadius: 999, background: "#ffffff", border: "2px solid #17140d", overflow: "hidden" }}>
-                <div
-                  style={{
-                    height: "100%",
-                    width: `${Math.min(100, Math.max(14, Math.round((cleanDays / 7) * 100)))}%`,
-                    background: "var(--dtp-violet)",
-                    borderRadius: 999,
-                  }}
-                />
-              </div>
-              <div style={{ fontSize: 13, color: "var(--dtp-ink-2)" }}>
-                Hệ thống ghi nhận giá tự động mỗi ngày. Khi đủ 7 ngày dữ liệu sẽ hiển thị biểu đồ bậc thang và phát hiện tăng giá trước sale.
-              </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
         {/* Section 3: Cross-Shop Comparison */}
         <div className="dtp-drawer-section">

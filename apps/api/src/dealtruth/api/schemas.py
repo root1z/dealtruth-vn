@@ -235,6 +235,7 @@ class LiveCompareResponse(BaseModel):
     cheapest_item: DiscoveredProductItem | None = None
     platform_summaries: list[PlatformCompareSummary]
     items: list[DiscoveredProductItem]
+    bridge_vouchers: list[MatchedVoucherHint] = Field(default_factory=list)
 
 
 class CompareTrackItemInput(BaseModel):
@@ -572,3 +573,31 @@ class AffiliateOrdersResponse(BaseModel):
     epc_summary: EpcSummary = Field(default_factory=EpcSummary)
     by_experiment: list[ExperimentEpcItem] = Field(default_factory=list)
     recent_orders: list[AffiliateOrderItem] = Field(default_factory=list)
+
+
+class UrlResolveRequest(BaseModel):
+    url: str = Field(min_length=4, max_length=1536)
+
+
+class UrlResolveResponse(BaseModel):
+    input_url: str
+    resolved_url: str
+    clean_url: str
+    platform: Platform
+    platform_label: str
+    shop_id: str = ""
+    item_id: str = ""
+    platform_item_id: str = ""
+    resolution_status: str
+    matched_sku_id: int | None = None
+    title: str = ""
+    shop_name: str = ""
+    thumbnail_url: str = ""
+    selling_price_vnd: int | None = None
+    original_price_vnd: int | None = None
+    voucher_discount_vnd: int = 0
+    effective_price_vnd: int | None = None
+    affiliate_url: str = ""
+    suggested_query: str = ""
+    note_vi: str = ""
+    matched_vouchers: list[MatchedVoucherHint] = Field(default_factory=list)

@@ -19,6 +19,7 @@ import type {
   SeedLiveResult,
   SkuDeepDive,
   SkuPollResult,
+  UrlResolveResponse,
   VoucherImportTextResponse,
   VoucherSyncResponse,
   VoucherVaultResponse,
@@ -65,6 +66,13 @@ export const api = {
     const params = new URLSearchParams({ q, category, limit: String(limit) });
     return apiJson<DiscoveredProduct[]>(`/api/v1/discover/search?${params.toString()}`);
   },
+
+  resolveUrl: (url: string) =>
+    apiJson<UrlResolveResponse>("/api/v1/discover/resolve-url", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    }),
   compareLive: (
     q: string,
     platforms: string[],
