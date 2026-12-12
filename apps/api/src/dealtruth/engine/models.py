@@ -159,6 +159,7 @@ class CrossShopQuote(BaseModel):
     selling_price_vnd: int = Field(ge=0)
     observed_at: datetime
     url: str = ""
+    affiliate_url: str = ""
 
 
 class CrossShopSummary(BaseModel):

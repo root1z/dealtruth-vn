@@ -241,7 +241,7 @@ export function PreviewDetailDrawer({
           <div style={{ marginTop: 16, display: "flex", flexWrap: "wrap", gap: 10 }}>
             {verdict.tone === "bad" ? (
               cheapestQuote ? (
-                <a href={cheapestQuote.url} target="_blank" rel="noopener noreferrer" className="dtp-btn-cta">
+                <a href={cheapestQuote.affiliate_url || cheapestQuote.url} target="_blank" rel="noopener noreferrer" className="dtp-btn-cta">
                   Mua rẻ nhất tại {cheapestQuote.shop_name || formatPlatformName(cheapestQuote.platform)} (
                   {formatPriceVnd(cheapestQuote.effective_public_price_vnd)}) <ExternalLink size={15} aria-hidden="true" />
                 </a>
@@ -346,7 +346,7 @@ export function PreviewDetailDrawer({
                         {formatPriceVnd(q.effective_public_price_vnd)}
                       </span>
                       <a
-                        href={q.url}
+                        href={q.affiliate_url || q.url}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="dtp-btn-secondary"
@@ -494,7 +494,7 @@ export function PreviewDetailDrawer({
           </a>
           {verdict.tone === "bad" ? (
             cheapestQuote ? (
-              <a href={cheapestQuote.url} target="_blank" rel="noopener noreferrer" className="dtp-btn-cta" style={{ flex: 1 }}>
+              <a href={cheapestQuote.affiliate_url || cheapestQuote.url} target="_blank" rel="noopener noreferrer" className="dtp-btn-cta" style={{ flex: 1 }}>
                 Rẻ nhất {cheapestQuote.shop_name || formatPlatformName(cheapestQuote.platform)} •{" "}
                 {formatPriceVnd(cheapestQuote.effective_public_price_vnd)}
               </a>

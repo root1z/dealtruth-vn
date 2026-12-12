@@ -331,6 +331,129 @@ def test_p0_1_compare_live_resolve_url_ssr_and_broadcast_route_through_go(
         get_settings.cache_clear()
 
 
+def test_p0_1_sku_analysis_cross_shop_quotes_route_through_go(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setenv("ACCESSTRADE_PUB_ID", "5072843838151560533")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "")
+    get_settings.cache_clear()
+    routes.click_deduplicator.reset()
+
+    try:
+        with _make_client(tmp_path, "p0_1_cross_go.db") as client:
+            async def _seed() -> int:
+                now_utc = datetime.now(UTC)
+                async with client.app.state.session_factory() as s:
+                    s.add(
+                        AffiliateCampaign(
+                            campaign_id="6259155740535091857",
+                            merchant="cellphones_cps",
+                            platform="cellphones",
+                            name="CellphoneS",
+                            domain="https://cellphones.com.vn/",
+                            approval="successful",
+                        )
+                    )
+                    canon = CanonicalProduct(
+                        slug="sony-wh-1000xm5",
+                        name="Sony WH-1000XM5",
+                        brand="Sony",
+                        model_code="WH-1000XM5",
+                        category="tech_appliance",
+                    )
+                    s.add(canon)
+                    await s.flush()
+
+                    cps_listing = TrackedListing(
+                        canonical_product_id=canon.id,
+                        platform="cellphones",
+                        platform_item_id="cps-xm5",
+                        url="https://cellphones.com.vn/tai-nghe-sony-wh-1000xm5.html",
+                        title="Tai nghe Sony WH-1000XM5",
+                        shop_name="CellphoneS",
+                        is_official_mall=True,
+                    )
+                    fpt_listing = TrackedListing(
+                        canonical_product_id=canon.id,
+                        platform="fptshop",
+                        platform_item_id="fpt-xm5",
+                        url="https://fptshop.com.vn/phu-kien/tai-nghe-sony-wh-1000xm5",
+                        title="Tai nghe Sony WH-1000XM5",
+                        shop_name="FPT Shop",
+                        is_official_mall=True,
+                    )
+                    s.add_all([cps_listing, fpt_listing])
+                    await s.flush()
+
+                    cps_sku = TrackedSku(
+                        listing_id=cps_listing.id,
+                        platform_sku_id="default",
+                        sku_name="Đen",
+                        watch_active=True,
+                    )
+                    fpt_sku = TrackedSku(
+                        listing_id=fpt_listing.id,
+                        platform_sku_id="default",
+                        sku_name="Đen",
+                        watch_active=True,
+                    )
+                    s.add_all([cps_sku, fpt_sku])
+                    await s.flush()
+
+                    for sk, price in ((cps_sku, 6_490_000), (fpt_sku, 5_990_000)):
+                        s.add(
+                            PriceInterval(
+                                sku_id=sk.id,
+                                valid_from=now_utc - timedelta(hours=1),
+                                valid_to=now_utc,
+                                last_confirmed_at=now_utc,
+                                original_price_vnd=7_990_000,
+                                selling_price_vnd=price,
+                                effective_public_price_vnd=price,
+                                conditional_promo_price_vnd=price,
+                                unit_effective_price_vnd=price,
+                            )
+                        )
+                    await s.commit()
+                    return cps_sku.id
+
+            sku_id = asyncio.run(_seed())
+
+            resp1 = client.get(f"/api/v1/skus/{sku_id}/analysis")
+            assert resp1.status_code == 200
+            quotes = resp1.json()["cross_shop_quotes"]
+            assert len(quotes) == 1
+            cross_aff = quotes[0].get("affiliate_url", "")
+            assert _GO_REL_RE.match(cross_aff), f"Expected /go/<12hex>, got {cross_aff!r}"
+            assert "go.isclix.com" not in cross_aff
+
+            # Deterministic on repeat GET
+            resp2 = client.get(f"/api/v1/skus/{sku_id}/analysis")
+            assert resp2.status_code == 200
+            assert resp2.json()["cross_shop_quotes"][0]["affiliate_url"] == cross_aff
+
+            # Following /go/{click_code} returns 302 to affiliate deeplink for FPTShop peer
+            redir = client.get(cross_aff, follow_redirects=False)
+            assert redir.status_code == 302
+            assert "go.isclix.com/deep_link/5072843838151560533" in redir.headers["location"]
+            assert "fptshop.com.vn" in redir.headers["location"]
+
+            async def _fetch_cross_click() -> AffiliateClick | None:
+                code = cross_aff.removeprefix("/go/")
+                async with client.app.state.session_factory() as s:
+                    return await s.scalar(
+                        select(AffiliateClick).where(AffiliateClick.click_code == code)
+                    )
+
+            click_row = asyncio.run(_fetch_cross_click())
+            assert click_row is not None
+            assert click_row.source_channel == "deepdive_cross"
+            assert click_row.experiment_group == "organic"
+            assert click_row.click_count == 1
+    finally:
+        get_settings.cache_clear()
+
+
 def test_p0_1_telegram_congnghe_and_tim_use_tracked_go_when_public_base_url_set(
     tmp_path, monkeypatch
 ) -> None:
@@ -903,6 +1026,116 @@ def test_p0_2_unapproved_shopee_tiki_vouchers_hidden_across_all_4_public_surface
         get_settings.cache_clear()
 
 
+def test_p0_2_telegram_pasted_url_gates_unapproved_vouchers(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setenv("ACCESSTRADE_PUB_ID", "5072843838151560533")
+    monkeypatch.setenv("ACCESSTRADE_API_KEY", "")
+    monkeypatch.setenv("SHOPEE_AFF_APP_ID", "")
+    monkeypatch.setenv("SHOPEE_AFF_SECRET", "")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://dealtruth.vn")
+    get_settings.cache_clear()
+    routes.click_deduplicator.reset()
+
+    shopee_url = "https://shopee.vn/Loa-JBL-Go-4-i.88201679.25912345678"
+    headers = {"Authorization": "Bearer secret-test-token"}
+
+    try:
+        with _make_client(tmp_path, "p0_2_tg_paste.db") as client:
+            async def _seed_shopee_voucher() -> None:
+                future = (datetime.now(UTC) + timedelta(days=10)).date().isoformat()
+                now_utc = datetime.now(UTC)
+                async with client.app.state.session_factory() as s:
+                    s.add(
+                        VoucherOffer(
+                            external_id="p02-paste-shp-150k",
+                            source="accesstrade",
+                            platform="shopee",
+                            scope="platform_public",
+                            shop_name="Shopee",
+                            shop_name_norm="shopee",
+                            coupon_code="SHP150K",
+                            title="Giảm 150.000đ toàn sàn",
+                            discount_type="fixed_vnd",
+                            discount_value=150_000.0,
+                            max_discount_vnd=150_000,
+                            min_spend_vnd=0,
+                            category_hint="all",
+                            link="https://shopee.vn",
+                            aff_link="https://go.isclix.com/deep_link/5072843838151560533?url=https%3A%2F%2Fshopee.vn",
+                            end_time=future,
+                            active=True,
+                            synced_at=now_utc,
+                        )
+                    )
+                    await s.commit()
+
+            asyncio.run(_seed_shopee_voucher())
+
+            # 1) Unapproved Shopee pasted to public Telegram handlers must NOT leak SHP150K or "Lưu mã"
+            async def _invoke_tg() -> tuple[str, str, dict | None]:
+                settings = get_settings()
+                async with client.app.state.session_factory() as s:
+                    txt_reply = await handle_telegram_bot_text(
+                        f"Xem giúp mình {shopee_url}", s, settings
+                    )
+                    rich_caption, _, _, rich_markup = await handle_telegram_bot_rich(
+                        shopee_url, s, settings
+                    )
+                    return txt_reply, rich_caption, rich_markup
+
+            txt_unapp, rich_unapp, markup_unapp = asyncio.run(_invoke_tg())
+            assert "https://dealtruth.vn/go/" in txt_unapp
+            assert "SHP150K" not in txt_unapp
+            assert "Mã giảm giá gợi ý" not in txt_unapp
+            assert "SHP150K" not in rich_unapp
+            assert "Mã gợi ý" not in rich_unapp
+            flat_unapp_btns = (
+                [btn for row in markup_unapp.get("inline_keyboard", []) for btn in row]
+                if markup_unapp
+                else []
+            )
+            assert not any("Lưu mã" in btn.get("text", "") for btn in flat_unapp_btns)
+
+            # Authenticated ops endpoint keeps unapproved voucher matching for internal preview
+            ops_conv = client.post(
+                "/api/v1/affiliate/convert",
+                headers=headers,
+                json={"url": shopee_url, "create_short_link": False},
+            )
+            assert ops_conv.status_code == 200
+            assert any(v["code"] == "SHP150K" for v in ops_conv.json()["matched_vouchers"])
+
+            # 2) Approving Shopee re-enables voucher codes and "Lưu mã" inline buttons in Telegram handlers
+            async def _approve_shopee() -> None:
+                async with client.app.state.session_factory() as s:
+                    s.add(
+                        AffiliateCampaign(
+                            campaign_id="shopee-at-approved",
+                            merchant="shopee",
+                            platform="shopee",
+                            name="Shopee",
+                            domain="https://shopee.vn/",
+                            approval="successful",
+                        )
+                    )
+                    await s.commit()
+
+            asyncio.run(_approve_shopee())
+
+            txt_app, rich_app, markup_app = asyncio.run(_invoke_tg())
+            assert "SHP150K" in txt_app
+            assert "SHP150K" in rich_app
+            flat_app_btns = (
+                [btn for row in markup_app.get("inline_keyboard", []) for btn in row]
+                if markup_app
+                else []
+            )
+            assert any("Lưu mã" in btn.get("text", "") for btn in flat_app_btns)
+    finally:
+        get_settings.cache_clear()
+
+
 def test_p0_4_has_major_marketplace_approved_excludes_tiktok_web_only(
     tmp_path, monkeypatch
 ) -> None:
@@ -1373,6 +1606,8 @@ def test_p0_5_and_p0_6_frontend_source_guards() -> None:
 
     assert "t.me/affconsole_bot?start=watch_" in drawer
     assert "item.affiliate_url || item.url" in drawer
+    assert "cheapestQuote.affiliate_url || cheapestQuote.url" in drawer
+    assert "q.affiliate_url || q.url" in drawer
     assert "onToggleAlert" not in drawer
     assert "alertEnabled" not in drawer
 
@@ -1408,7 +1643,12 @@ def test_p0_8_opp04_peer_catalog_shares_canonical_slugs_without_breaking_primary
         assert parsed.poll_mode == "worker_24x7"
         peer_platforms.add(parsed.platform)
 
-    assert peer_slugs == set(primary_by_slug.keys())
+    assert not any(
+        p["slug"] == "apple-macbook-air-m3-13-2024" and "16gb" in p["url"].lower()
+        for p in OPP04_PEER_RETAIL_CATALOG
+    ), "MacBook Air M3 8GB/256GB must not pair with a 16GB/256GB peer listing"
+    assert peer_slugs <= set(primary_by_slug.keys())
+    assert len(peer_slugs) >= 7
     assert Platform.FPTSHOP in peer_platforms
 
     async def fake_fetch(platform: Platform, item_id: str, url: str, tiki_client=None, retail_client=None):
@@ -1466,7 +1706,7 @@ def test_p0_8_opp04_peer_catalog_shares_canonical_slugs_without_breaking_primary
         wl = client.get("/api/v1/watchlist").json()
         cps_items = [it for it in wl if it["platform"] == "cellphones"]
         assert len(cps_items) == 8
-        assert all(it["peer_count"] >= 1 for it in cps_items)
+        assert sum(1 for it in cps_items if it["peer_count"] >= 1) >= 7
 
 
 def test_p0_8_phase_b_link_rewriter_swaps_all_13_links_and_rejects_temp_domains(

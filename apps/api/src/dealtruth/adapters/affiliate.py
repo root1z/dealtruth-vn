@@ -842,6 +842,7 @@ async def convert_product_link_core(
     utm_campaign: str = "",
     experiment_group: str = "organic",
     create_short_link: bool = True,
+    allowed_voucher_platforms: set[str] | None = None,
     tiki_fetcher=None,
     retail_fetcher=None,
 ) -> dict:
@@ -916,7 +917,9 @@ async def convert_product_link_core(
         resolved_shop = plat.upper()
 
     category = infer_category_from_query(resolved_title)
-    vouchers = await load_active_vouchers_for_platforms(session, [plat])
+    vouchers = await load_active_vouchers_for_platforms(
+        session, [plat], allowed_platforms=allowed_voucher_platforms
+    )
 
     best_disc = 0
     matched_hints: list[dict] = []

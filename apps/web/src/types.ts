@@ -117,6 +117,17 @@ export interface ProductSpecItem {
   value: string;
 }
 
+export interface CrossShopQuote {
+  platform: string;
+  shop_name: string;
+  is_official_mall: boolean;
+  effective_public_price_vnd: number;
+  selling_price_vnd: number;
+  observed_at: string;
+  url: string;
+  affiliate_url?: string;
+}
+
 export interface SkuDeepDive {
   sku_info: {
     sku_id: number;
@@ -139,15 +150,7 @@ export interface SkuDeepDive {
   };
   analysis: DealAnalysis | null;
   series: SeriesPoint[];
-  cross_shop_quotes: Array<{
-    platform: string;
-    shop_name: string;
-    is_official_mall: boolean;
-    effective_public_price_vnd: number;
-    selling_price_vnd: number;
-    observed_at: string;
-    url: string;
-  }>;
+  cross_shop_quotes: CrossShopQuote[];
 }
 
 export interface BenchmarkReport {

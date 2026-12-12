@@ -22,7 +22,7 @@ def create_app(
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     settings = get_settings()
     db_url = database_url or settings.database_url
-    token = ext_ingest_token if ext_ingest_token is not None else settings.ext_ingest_token
+    token = (ext_ingest_token if ext_ingest_token is not None else settings.ext_ingest_token).strip()
     settings.validate_production_security(effective_token=token)
 
     engine = create_db_engine(db_url)

@@ -108,15 +108,6 @@ OPP04_PEER_RETAIL_CATALOG: tuple[dict[str, str], ...] = (
         "url": "https://fptshop.com.vn/dien-thoai/samsung-galaxy-s24-ultra",
     },
     {
-        "slug": "apple-macbook-air-m3-13-2024",
-        "name": "Apple MacBook Air M3 13 inch 2024 8GB 256GB",
-        "brand": "Apple",
-        "model_code": "MACBOOK-AIR-M3-13",
-        "category": "tech_appliance",
-        "standard_unit": "chiếc",
-        "url": "https://fptshop.com.vn/may-tinh-xach-tay/macbook-air-m3-13-2024-8cpu-8gpu-16gb-256gb",
-    },
-    {
         "slug": "sony-wh-1000xm5",
         "name": "Tai nghe Bluetooth chụp tai Sony WH-1000XM5",
         "brand": "Sony",

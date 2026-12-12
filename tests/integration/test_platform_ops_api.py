@@ -29,7 +29,7 @@ async def test_platform_ops_endpoints_require_bearer_and_apply_sticky_match_deci
     db_file = tmp_path / "ops_api.db"
     token = "tok-platform-ops"
     app = create_app(database_url=f"sqlite+aiosqlite:///{db_file}", ext_ingest_token=token)
-    now = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+    now = datetime.now(UTC)
 
     with TestClient(app) as client:
         # 1) Unauthenticated calls must return 401

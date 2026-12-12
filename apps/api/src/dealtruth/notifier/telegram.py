@@ -930,6 +930,7 @@ async def handle_telegram_bot_text(text: str, session, settings) -> str:
     found_url = extract_first_url(clean)
     if found_url:
         try:
+            approved_plats = await resolve_approved_voucher_platforms(session, settings)
             conv = await convert_product_link_core(
                 session,
                 settings,
@@ -937,6 +938,7 @@ async def handle_telegram_bot_text(text: str, session, settings) -> str:
                 source_channel="telegram_bot",
                 experiment_group="exp_bot_direct",
                 create_short_link=True,
+                allowed_voucher_platforms=approved_plats,
             )
             await session.commit()
         except ValueError as exc:
@@ -1285,6 +1287,7 @@ async def handle_telegram_bot_rich(
     found_url = extract_first_url(clean)
     if found_url:
         try:
+            approved_plats = await resolve_approved_voucher_platforms(session, settings)
             conv = await convert_product_link_core(
                 session,
                 settings,
@@ -1292,6 +1295,7 @@ async def handle_telegram_bot_rich(
                 source_channel="telegram_bot",
                 experiment_group="exp_bot_direct",
                 create_short_link=True,
+                allowed_voucher_platforms=approved_plats,
             )
             await session.commit()
         except ValueError as exc:

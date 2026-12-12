@@ -22,7 +22,7 @@ Copy `.env.example` to `.env` and populate every required production secret befo
 
 ```bash
 cp .env.example .env
-openssl rand -hex 24   # Use output for EXT_INGEST_TOKEN (>= 32 chars)
+openssl rand -hex 32   # Use output for EXT_INGEST_TOKEN (64 hex chars)
 ```
 
 Verify the following values in `.env`:
@@ -39,7 +39,7 @@ Verify the following values in `.env`:
 - `TELEGRAM_CHAT_ID=@affconsole`
 - `CLOUDFLARE_TUNNEL_TOKEN=<named tunnel token>`
 
-> Note: [docker-compose.yml](file:///home/quangkhanh/Sale_ecomm/docker-compose.yml) currently passes `EXT_INGEST_TOKEN` and `PUBLIC_BASE_URL` via `${...}` interpolation without `env_file: .env` or `APP_ENV` / `ALLOW_DEMO_SEED` in `environment:`. On VPS deployment, add a `docker-compose.override.yml` (or pass `env_file: .env`) for `api` and `worker` so `APP_ENV=production` and `ALLOW_DEMO_SEED=false` are actively injected into the containers.
+> Note: [docker-compose.yml](file:///home/quangkhanh/Sale_ecomm/docker-compose.yml) forwards `APP_ENV`, `ALLOW_DEMO_SEED`, `EXT_INGEST_TOKEN`, and `PUBLIC_BASE_URL` directly from `.env` into both `api` and `worker` via `${...}` interpolation (no manual `docker-compose.override.yml` is required).
 
 ---
 
@@ -85,9 +85,9 @@ Set helper variables in your shell (`export BASE="https://<fixed-domain>"`, `exp
    curl -fsS -X POST -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/affiliate/sync-campaigns"
    curl -fsS -X POST -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/affiliate/seed-opp04-tech"
    ```
-   Confirm `attempted` includes all `8` CellphoneS + peer listings (`peer_count >= 1` visible in `GET /api/v1/watchlist`).
+   Confirm `attempted` includes all `8` CellphoneS + `8` peer listings (`peer_count >= 1` visible for matched SKUs in `GET /api/v1/watchlist`).
 6. **Verify `/go/{click_code}` redirect & counter increment (`302` + `click_count`):**
-   - Pick a `click_code` from `GET /api/v1/watchlist` (`affiliate_url: "/go/<click_code>"`).
+   - Pick a `click_code` from `GET /api/v1/watchlist` (`affiliate_url` returns `https://<fixed-domain>/go/<click_code>` when `PUBLIC_BASE_URL` is configured, or `/go/<click_code>` when unset).
    - Request with a real browser User-Agent (`Mozilla/5.0 ...`) and verify HTTP `302` Location points to `go.isclix.com` / `shorten.asia` and `total_clicks` in `GET /api/v1/affiliate/summary` increments by `1`.
 7. **Legal & `?sim=1` production checks:**
    - `GET "$BASE/chinh-sach"` includes `122/2025/QH15`, `91/2025/QH15`, `75/2025/QH15`.
@@ -97,6 +97,10 @@ Set helper variables in your shell (`export BASE="https://<fixed-domain>"`, `exp
 
 ## 5. Rewrite Phase B Telegram Deal Pack to Fixed `/go/` Links
 
+> **Important (`affiliate_clicks` DB requirement):** `exports/phase_b/exp_tg_tech_d14_links.json` contains legacy 9-char `click_code`s exported from the local dev database. On a fresh VPS database, those `click_code` rows will **not** exist yet (every `/go/<legacy_code>` would return `404`). Before running `scripts/rewrite_phase_b_links.py`, either:
+> 1. Restore/migrate the `affiliate_clicks` rows from your local Postgres backup into the VPS Postgres `affiliate_clicks` table, **or**
+> 2. Re-export fresh tracked links via `POST /api/v1/affiliate/convert` against the live VPS API so the `click_code`s exist in the VPS database before rewriting.
+
 Dry-run first, then generate `exports/phase_b/task6a_telegram_deal_pack_tracked.md` using [rewrite_phase_b_links.py](file:///home/quangkhanh/Sale_ecomm/scripts/rewrite_phase_b_links.py):
 
 ```bash
@@ -104,7 +108,11 @@ python3 scripts/rewrite_phase_b_links.py --base-url "https://<fixed-domain>" --d
 python3 scripts/rewrite_phase_b_links.py --base-url "https://<fixed-domain>"
 ```
 
-Confirm output reports `replaced=13 remaining_raw=0` (zero `shorten.asia` or `go.isclix.com` raw links remaining).
+Confirm output reports `replaced=13 remaining_raw=0` (zero `shorten.asia` or `go.isclix.com` raw links remaining), and smoke-test a rewritten link on the live VPS before posting (expect HTTP `302`, never `404`):
+
+```bash
+curl -I -A "Mozilla/5.0" "https://<fixed-domain>/go/<code_sample>"
+```
 
 ---
 

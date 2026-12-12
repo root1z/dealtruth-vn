@@ -1002,6 +1002,9 @@ async def get_sku_analysis(
 
     settings = get_settings()
     pub_id, best_camps = await _load_aff_context(session)
+    cross = await load_cross_shop_quotes(session, row.canonical_product_id, row.listing_id)
+
+    click_specs: list[dict] = []
     deepdive_spec = _build_tracked_click_spec(
         key="sku",
         target_url=row.url,
@@ -1012,16 +1015,32 @@ async def get_sku_analysis(
         medium="deepdive",
         title=row.title,
     )
-    tracked_deep = (
-        await _batch_tracked_affiliate_urls(
-            session,
-            [deepdive_spec],
-            public_base_url=settings.public_base_url,
-            absolute_required=False,
+    if deepdive_spec is not None:
+        click_specs.append(deepdive_spec)
+    for idx, q in enumerate(cross):
+        cross_spec = _build_tracked_click_spec(
+            key=f"cross:{idx}",
+            target_url=q.url,
+            platform=q.platform.value,
+            pub_id=pub_id,
+            best_camps=best_camps,
+            source_channel="deepdive_cross",
+            medium="deepdive_cross",
+            experiment_group="organic",
+            title=row.title,
         )
-        if deepdive_spec
-        else {}
+        if cross_spec is not None:
+            click_specs.append(cross_spec)
+
+    tracked_deep = await _batch_tracked_affiliate_urls(
+        session,
+        click_specs,
+        public_base_url=settings.public_base_url,
+        absolute_required=False,
     )
+    for idx, q in enumerate(cross):
+        q.affiliate_url = tracked_deep.get(f"cross:{idx}", "")
+
     sku_info = SkuInfoDetail(
         sku_id=row.sku_id,
         listing_id=row.listing_id,
@@ -1045,7 +1064,6 @@ async def get_sku_analysis(
         unit_label=row.unit_label,
         target_price_vnd=row.target_price_vnd,
     )
-    cross = await load_cross_shop_quotes(session, row.canonical_product_id, row.listing_id)
 
     history = await load_sku_observations(session, sku_id)
     if not history:
@@ -3291,6 +3309,7 @@ async def convert_product_link(
             utm_campaign=payload.utm_campaign,
             experiment_group=payload.experiment_group,
             create_short_link=payload.create_short_link,
+            allowed_voucher_platforms=None,
             tiki_fetcher=fetch_tiki_product,
             retail_fetcher=fetch_retail_product,
         )
