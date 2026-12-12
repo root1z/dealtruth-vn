@@ -113,15 +113,15 @@ def test_ingest_auth_idempotency_backfill_and_analysis(tmp_path):
         )
         assert dl.status_code == 200
 
-        # 8. Research benchmark & demo seeder endpoints work (seed-demo requires auth)
-        bench = client.get("/api/v1/research/benchmark")
+        # 8. Research benchmark & demo seeder endpoints work (seed-demo & research/digest require auth)
+        bench = client.get("/api/v1/research/benchmark", headers=headers)
         assert bench.status_code == 200
         assert bench.json()["macro_f1"] >= 0.90
 
         assert client.post("/api/v1/research/seed-demo").status_code == 401
         demo = client.post("/api/v1/research/seed-demo", headers=headers)
         assert demo.status_code == 200
-        digest = client.get("/api/v1/alerts/digest-preview")
+        digest = client.get("/api/v1/alerts/digest-preview", headers=headers)
         assert digest.status_code == 200
         assert "BẢN TIN TRƯỚC GIỜ VÀNG 0H" in digest.json()["digest_text"]
 
@@ -749,7 +749,7 @@ def test_affiliate_hub_convert_redirect_campaigns_orders_and_bot(tmp_path, monke
         assert sync_res.status_code == 200
         assert sync_res.json()["total_approved"] == 3
 
-        summary = client.get("/api/v1/affiliate/summary").json()
+        summary = client.get("/api/v1/affiliate/summary", headers=headers).json()
         assert summary["pub_id_configured"] is True
         readiness_map = {r["platform"]: r for r in summary["platform_readiness"]}
         assert readiness_map["cellphones"]["approved"] is True
@@ -799,7 +799,7 @@ def test_affiliate_hub_convert_redirect_campaigns_orders_and_bot(tmp_path, monke
         assert redir.status_code == 302
         assert redir.headers["location"] == "https://shorten.asia/test123"
 
-        summary_after = client.get("/api/v1/affiliate/summary").json()
+        summary_after = client.get("/api/v1/affiliate/summary", headers=headers).json()
         assert summary_after["total_clicks"] == 1
         assert summary_after["clicks_by_platform"].get("cellphones") == 1
         assert summary_after["clicks_by_channel"].get("telegram_channel") == 1
@@ -820,7 +820,7 @@ def test_affiliate_hub_convert_redirect_campaigns_orders_and_bot(tmp_path, monke
         assert bot_redir.headers["location"] == "https://shorten.asia/test123"
         dup_redir = client.get(cps_body["tracked_go_path"], follow_redirects=False)
         assert dup_redir.status_code == 302
-        assert client.get("/api/v1/affiliate/summary").json()["total_clicks"] == 1
+        assert client.get("/api/v1/affiliate/summary", headers=headers).json()["total_clicks"] == 1
 
         # Verify Tiki URL auto-fetches price via exact fetch_tiki_product signature
         assert client.post(
@@ -891,8 +891,8 @@ def test_affiliate_hub_convert_redirect_campaigns_orders_and_bot(tmp_path, monke
             "https://go.isclix.com/deep_link/5072843838151560533?"
         )
 
-        # 6b. Public Affiliate Viability Study & Live Audit (while shopee/tiki still unapproved)
-        viab_res = client.get("/api/v1/research/affiliate-viability")
+        # 6b. Authenticated Affiliate Viability Study & Live Audit (while shopee/tiki still unapproved)
+        viab_res = client.get("/api/v1/research/affiliate-viability", headers=headers)
         assert viab_res.status_code == 200
         viab = viab_res.json()
         assert len(viab["economics"]["niches"]) == 4
@@ -1072,7 +1072,7 @@ def test_affiliate_hub_convert_redirect_campaigns_orders_and_bot(tmp_path, monke
         )
         assert real_redir.status_code == 302
         assert real_redir.headers["location"] == "https://shorten.asia/test123"
-        assert client.get("/api/v1/affiliate/summary").json()["total_clicks"] == 2
+        assert client.get("/api/v1/affiliate/summary", headers=headers).json()["total_clicks"] == 2
 
 
 def test_opp04_opp05_ssr_pages_seeder_and_bot_commands(tmp_path, monkeypatch) -> None:
@@ -1162,7 +1162,7 @@ def test_opp04_opp05_ssr_pages_seeder_and_bot_commands(tmp_path, monkeypatch) ->
         assert seed_body["saved"] == 8
         assert seed_body["opp05_links_ready"] == 2
 
-        summary = client.get("/api/v1/affiliate/summary").json()
+        summary = client.get("/api/v1/affiliate/summary", headers=headers).json()
         assert summary["fixed_domain_configured"] is True
         assert len(summary["opp05_offers"]) == 2
         opp05_go = summary["opp05_offers"][0]["tracked_go_path"]

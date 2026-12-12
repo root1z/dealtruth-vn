@@ -4,7 +4,9 @@ import asyncio
 import re
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import func, select
 
 from dealtruth.adapters import discovery as discovery_mod
@@ -23,8 +25,9 @@ from dealtruth.db.schema import (
     TrackedSku,
     VoucherOffer,
 )
-from dealtruth.engine.models import Platform
+from dealtruth.engine.models import Platform, SourceType
 from dealtruth.notifier.telegram import handle_telegram_bot_rich, handle_telegram_bot_text
+from dealtruth.platform.contracts import CrawlSnapshotContract
 
 _GO_REL_RE = re.compile(r"^/go/[0-9a-f]{12}$")
 _GO_ABS_RE = re.compile(r"^https://dealtruth\.vn/go/[0-9a-f]{12}$")
@@ -1110,3 +1113,117 @@ def test_p0_2_golden_hour_broadcast_job_gates_unapproved_vouchers(
             assert "TIKI100K" not in caption
     finally:
         get_settings.cache_clear()
+
+
+def test_p0_3_ops_and_research_endpoints_require_bearer_token(tmp_path) -> None:
+    protected_routes = (
+        "/api/v1/affiliate/summary",
+        "/api/v1/alerts/digest-preview",
+        "/api/v1/research/benchmark",
+        "/api/v1/research/affiliate-viability",
+    )
+    valid_headers = {"Authorization": "Bearer secret-test-token"}
+    invalid_headers = {"Authorization": "Bearer wrong-token"}
+
+    with _make_client(tmp_path, "p0_3_auth.db") as client:
+        for path in protected_routes:
+            assert client.get(path).status_code == 401, f"Expected 401 without auth for {path}"
+            assert client.get(path, headers=invalid_headers).status_code == 401, (
+                f"Expected 401 with bad token for {path}"
+            )
+            ok_resp = client.get(path, headers=valid_headers)
+            assert ok_resp.status_code == 200, f"Expected 200 with valid token for {path}"
+            if path == "/api/v1/research/benchmark":
+                cc = ok_resp.headers.get("cache-control", "").lower()
+                assert "private" in cc and "no-store" in cc
+                assert "public" not in cc
+
+
+def test_p0_5_seed_demo_blocked_in_production(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("ALLOW_DEMO_SEED", raising=False)
+    get_settings.cache_clear()
+
+    try:
+        app = create_app(
+            database_url=f"sqlite+aiosqlite:///{tmp_path / 'p0_5_prod.db'}",
+            ext_ingest_token="prod-strong-secret-2026",
+        )
+        with TestClient(app) as client:
+            resp = client.post(
+                "/api/v1/research/seed-demo",
+                headers={"Authorization": "Bearer prod-strong-secret-2026"},
+            )
+            assert resp.status_code == 403
+            assert "75/2025/QH15" in resp.json()["detail"]
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+
+
+def test_p0_7_default_ingest_token_rejected_in_production_startup(
+    tmp_path, monkeypatch
+) -> None:
+    try:
+        monkeypatch.setenv("APP_ENV", "production")
+        for bad_token, db_name in (
+            ("dev-local-ingest-token", "p0_7_default.db"),
+            ("short-tok", "p0_7_short.db"),
+            ("", "p0_7_empty.db"),
+        ):
+            monkeypatch.setenv("EXT_INGEST_TOKEN", bad_token)
+            get_settings.cache_clear()
+            with pytest.raises(RuntimeError, match="EXT_INGEST_TOKEN"):
+                create_app(database_url=f"sqlite+aiosqlite:///{tmp_path / db_name}")
+
+        monkeypatch.setenv("APP_ENV", "development")
+        monkeypatch.setenv("EXT_INGEST_TOKEN", "dev-local-ingest-token")
+        get_settings.cache_clear()
+        dev_app = create_app(database_url=f"sqlite+aiosqlite:///{tmp_path / 'p0_7_dev.db'}")
+        assert dev_app is not None
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+
+
+def test_p0_7_contracts_reject_vietnam_pii_metadata_keys() -> None:
+    now_utc = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
+    base_kwargs = dict(
+        schema_version="1.0",
+        event_id="e" * 64,
+        observed_at=now_utc,
+        platform=Platform.TIKI,
+        platform_item_id="276118815",
+        platform_sku_id="276118816",
+        title="Tai nghe Sony WH-1000XM5",
+        url="https://tiki.vn/tai-nghe-sony-p276118815.html",
+        selling_price_vnd=5_490_000,
+        original_price_vnd=6_990_000,
+        source_type=SourceType.EXTENSION_CAPTURE,
+        source_confidence=0.85,
+        extractor_version="extension_v1",
+    )
+    ok_contract = CrawlSnapshotContract(**base_kwargs, raw_metadata={"shop_id": "1"})
+    assert ok_contract.raw_metadata == {"shop_id": "1"}
+
+    for key in ("email", "phone", "cccd", "chat_id", "zalo_id", "bank_account"):
+        with pytest.raises(ValidationError):
+            CrawlSnapshotContract(**base_kwargs, raw_metadata={key: "sensitive"})
+        with pytest.raises(ValidationError):
+            CrawlSnapshotContract(
+                **base_kwargs,
+                raw_metadata={"nested": {key.upper(): "sensitive"}},
+            )
+
+
+def test_p0_7_policy_page_includes_2025_vn_law_disclosures(tmp_path) -> None:
+    with _make_client(tmp_path, "p0_7_policy.db") as client:
+        resp = client.get("/chinh-sach")
+        assert resp.status_code == 200
+        body = resp.text
+        assert "122/2025/QH15" in body
+        assert "91/2025/QH15" in body
+        assert "75/2025/QH15" in body
+        assert "Điều 20" in body
+        assert "xuyên biên giới" in body.lower()
+        assert "nội bộ" in body.lower() and "không phát hành công khai" in body.lower()

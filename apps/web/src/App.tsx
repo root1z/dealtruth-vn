@@ -205,23 +205,31 @@ export function App() {
   );
 
   const loadResearchData = useCallback(async () => {
+    const cleaned = token.trim();
+    if (!cleaned) {
+      setResearchError("Cần nhập Bearer Token quản trị để tải Phòng Nghiên Cứu.");
+      return;
+    }
     setResearchLoading(true);
     setResearchError("");
     try {
       const [benchRes, viabRes] = await Promise.all([
-        api.fetchBenchmark(),
-        api.fetchAffiliateViability(),
+        api.fetchBenchmark(cleaned),
+        api.fetchAffiliateViability(cleaned),
       ]);
       setBenchmark(benchRes);
       setViabilityReport(viabRes);
     } catch (err) {
-      setResearchError(
-        `Không tải được dữ liệu Nghiên cứu: ${err instanceof Error ? err.message : String(err)}`
-      );
+      const msg = err instanceof Error ? err.message : String(err);
+      const low = msg.toLowerCase();
+      if (low.includes("bearer") || low.includes("401") || low.includes("token")) {
+        setAuthValid(false);
+      }
+      setResearchError(`Không tải được dữ liệu Nghiên cứu: ${msg}`);
     } finally {
       setResearchLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -247,10 +255,17 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (isOpsMode && section === "research" && !benchmark && !researchLoading && !researchError) {
+    if (
+      isOpsMode &&
+      section === "research" &&
+      token.trim() &&
+      !benchmark &&
+      !researchLoading &&
+      !researchError
+    ) {
       loadResearchData();
     }
-  }, [isOpsMode, section, benchmark, researchLoading, researchError, loadResearchData]);
+  }, [isOpsMode, section, token, benchmark, researchLoading, researchError, loadResearchData]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -360,7 +375,10 @@ export function App() {
     }
     api
       .verifyToken(nextToken.trim())
-      .then(() => setAuthValid(true))
+      .then(() => {
+        setAuthValid(true);
+        setResearchError("");
+      })
       .catch(() => setAuthValid(false));
   }
 
@@ -378,6 +396,7 @@ export function App() {
       setToken(cleaned);
       safeSetStorage("dealtruth_token", cleaned);
       setAuthValid(true);
+      setResearchError("");
       setShowTokenModal(false);
       setStatusBanner("Đã xác thực Bearer Token — bạn có thể Quét giá ngay và Quản lý Watchlist.");
     } catch {
@@ -389,11 +408,25 @@ export function App() {
   }
 
   async function handlePreviewDigest() {
+    const cleaned = token.trim();
+    if (!cleaned) {
+      openTokenModal();
+      setStatusBanner("Cần nhập Bearer Token quản trị để xem trước Bản tin 23:30.");
+      return;
+    }
     try {
-      const res = await api.fetchDigestPreview();
+      const res = await api.fetchDigestPreview(cleaned);
       setDigestText(res.digest_text);
     } catch (err) {
-      setStatusBanner(`Lỗi tải bản tin 23:30: ${err instanceof Error ? err.message : String(err)}`);
+      const msg = err instanceof Error ? err.message : String(err);
+      const low = msg.toLowerCase();
+      if (low.includes("bearer") || low.includes("401") || low.includes("token")) {
+        setAuthValid(false);
+        openTokenModal();
+        setStatusBanner("Cần nhập Bearer Token quản trị hợp lệ để xem trước Bản tin 23:30.");
+      } else {
+        setStatusBanner(`Lỗi tải bản tin 23:30: ${msg}`);
+      }
     }
   }
 

@@ -36,6 +36,12 @@ _FORBIDDEN_METADATA_KEYS: frozenset[str] = frozenset(
         "raw_ip",
         "client_ip",
         "x-forwarded-for",
+        "email",
+        "phone",
+        "cccd",
+        "chat_id",
+        "zalo_id",
+        "bank_account",
     }
 )
 

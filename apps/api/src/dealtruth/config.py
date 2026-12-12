@@ -1,5 +1,6 @@
 """Runtime settings loaded from environment variables."""
 
+import logging
 from functools import lru_cache
 
 from pydantic import Field
@@ -15,6 +16,14 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    app_env: str = Field(
+        default="development",
+        description="Runtime environment: development | staging | production",
+    )
+    allow_demo_seed: bool = Field(
+        default=False,
+        description="Explicit opt-in to permit /research/seed-demo in production (must remain False)",
+    )
     database_url: str = Field(
         default="sqlite+aiosqlite:///./dealtruth_dev.db",
         description="SQLAlchemy database URL (PostgreSQL 16 in Docker, SQLite for dev/tests)",
@@ -63,6 +72,21 @@ class Settings(BaseSettings):
         if not raw.startswith(("http://", "https://")):
             return False
         return not any(tmp in raw for tmp in ("trycloudflare.com", "localhost", "127.0.0.1"))
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env.strip().lower() in {"prod", "production"}
+
+    def validate_production_security(self, effective_token: str | None = None) -> None:
+        tok = (effective_token if effective_token is not None else self.ext_ingest_token).strip()
+        if self.is_production and (not tok or tok == "dev-local-ingest-token" or len(tok) < 16):
+            raise RuntimeError(
+                "Refusing to start in production with weak or default EXT_INGEST_TOKEN (>= 16 chars required)."
+            )
+        if not self.is_production and tok == "dev-local-ingest-token":
+            logging.getLogger(__name__).warning(
+                "Using default local EXT_INGEST_TOKEN; set a strong random token before production deployment."
+            )
 
 
 @lru_cache(maxsize=1)

@@ -1214,8 +1214,8 @@ def render_public_policy_html(*, base_url: str, telegram_channel: str) -> str:
         <p>Để duy trì máy chủ và vận hành hệ thống cảnh báo miễn phí cho người mua, một số nút dẫn sang nhà bán lẻ chính hãng (như CellphoneS, FPT Shop, Shopee, TikTok Shop, Tiki) hoặc đối tác thanh toán/ngân hàng số trên website và kênh Telegram <strong>@{html.escape(tg_handle)}</strong> sử dụng liên kết tiếp thị liên kết qua mạng lưới đối tác chính thức.</p>
         <ul>
           <li>Người tiêu dùng <strong>không bao giờ phải trả thêm phụ phí</strong> khi bấm qua liên kết của DealTruth VN.</li>
-          <li>Thuật toán chấm điểm <em>Giảm Thật / Bơm Giá Ảo</em> hoàn toàn tự động theo dữ liệu lịch sử giá, không nhận tài trợ để thay đổi nhãn kết luận kiểm toán của bất kỳ gian hàng nào.</li>
-          <li>Tiện ích mở rộng trình duyệt (Chrome Extension MV3) tuyệt đối không tự ý chèn cookie ngầm, chỉ mở liên kết khi người dùng chủ động bấm nút hành động rõ ràng.</li>
+          <li>Tuân thủ <strong>Luật Thương mại điện tử 122/2025/QH15</strong> và <strong>Luật Quảng cáo sửa đổi 75/2025/QH15</strong>: DealTruth VN công bố minh bạch bản chất nội dung có gắn tiếp thị liên kết; toàn bộ kết quả kiểm toán dựa trên lịch sử chụp giá thực có dấu thời gian (timestamp), thuật toán tự động chấm <em>Giảm Thật / Bơm Giá Ảo</em> không nhận tài trợ để thay đổi nhãn kết luận, và tuyệt đối không hiển thị dữ liệu giả lập trên môi trường vận hành công khai.</li>
+          <li>Tiện ích mở rộng trình duyệt (Chrome Extension MV3) là công cụ nội bộ kiểm thử và xác minh dữ liệu, không phát hành công khai cho người tiêu dùng trên Chrome Web Store, tuyệt đối không tự ý chèn cookie ngầm.</li>
         </ul>
       </section>
 
@@ -1231,7 +1231,7 @@ def render_public_policy_html(*, base_url: str, telegram_channel: str) -> str:
         <h2 style="font-size:20px;margin-bottom:8px">4. Câu Hỏi Thường Gặp &amp; Quyền Riêng Tư</h2>
         <p><strong>Tôi có bị tăng giá khi bấm mua qua DealTruth VN không?</strong> Không. Giá thanh toán tại nhà bán lẻ giữ nguyên hoàn toàn.</p>
         <p><strong>Vì sao có sản phẩm ghi &ldquo;Đang tích lũy lịch sử&rdquo;?</strong> Hệ thống yêu cầu tối thiểu 7 ngày quan sát độc lập mới kết luận giảm thật hoặc bơm giá ảo.</p>
-        <p><strong>Quyền riêng tư:</strong> DealTruth VN không thu thập mật khẩu hay thông tin thẻ thanh toán. Mọi phản hồi xin gửi qua kênh Telegram <a href="https://t.me/{html.escape(tg_handle, quote=True)}">@{html.escape(tg_handle)}</a>.</p>
+        <p><strong>Quyền riêng tư (Luật Bảo vệ Dữ liệu Cá nhân 91/2025/QH15, hiệu lực 01/01/2026):</strong> DealTruth VN không thu thập, không lưu trữ dữ liệu cá nhân người tiêu dùng B2C (không lưu email, số điện thoại, CCCD, tài khoản ngân hàng, mật khẩu, thông tin thẻ thanh toán hay <code>chat_id</code> trên máy chủ). Lưu ý theo <strong>Điều 20</strong> Luật 91/2025/QH15: việc người dùng chủ động tham gia kênh hoặc nhắn tin với bot Telegram <a href="https://t.me/{html.escape(tg_handle, quote=True)}">@{html.escape(tg_handle)}</a> sử dụng hạ tầng nhắn tin xuyên biên giới theo chính sách riêng tư của Telegram.</p>
       </section>
     </div>
   </div>

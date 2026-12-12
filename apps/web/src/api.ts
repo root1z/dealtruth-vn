@@ -59,9 +59,18 @@ export const api = {
     }),
   fetchSkuAnalysis: (skuId: number, signal?: AbortSignal) =>
     apiJson<SkuDeepDive>(`/api/v1/skus/${skuId}/analysis`, { signal }),
-  fetchBenchmark: () => apiJson<BenchmarkReport>("/api/v1/research/benchmark"),
-  fetchAffiliateViability: () => apiJson<AffiliateViabilityReport>("/api/v1/research/affiliate-viability"),
-  fetchDigestPreview: () => apiJson<{ digest_text: string; count: number }>("/api/v1/alerts/digest-preview"),
+  fetchBenchmark: (token: string) =>
+    apiJson<BenchmarkReport>("/api/v1/research/benchmark", {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  fetchAffiliateViability: (token: string) =>
+    apiJson<AffiliateViabilityReport>("/api/v1/research/affiliate-viability", {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  fetchDigestPreview: (token: string) =>
+    apiJson<{ digest_text: string; count: number }>("/api/v1/alerts/digest-preview", {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
   discoverSearch: (q: string, category: string = "tech_appliance", limit: number = 12) => {
     const params = new URLSearchParams({ q, category, limit: String(limit) });
     return apiJson<DiscoveredProduct[]>(`/api/v1/discover/search?${params.toString()}`);
@@ -190,7 +199,10 @@ export const api = {
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` },
     }),
-  fetchAffiliateSummary: () => apiJson<AffiliateSummaryResponse>("/api/v1/affiliate/summary"),
+  fetchAffiliateSummary: (token: string) =>
+    apiJson<AffiliateSummaryResponse>("/api/v1/affiliate/summary", {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
   syncAffiliateCampaigns: (token: string) =>
     apiJson<AffiliateCampaignSyncResponse>("/api/v1/affiliate/sync-campaigns", {
       method: "POST",

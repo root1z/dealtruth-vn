@@ -43,7 +43,7 @@ function isAuthErr(msg: string): boolean {
 
 export function AffiliateHubView({ token, initialDraft, onAuthError }: Props) {
   const [summary, setSummary] = useState<AffiliateSummaryResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(token.trim()));
   const [syncingCamps, setSyncingCamps] = useState(false);
   const [seedingOpp04, setSeedingOpp04] = useState(false);
   const [banner, setBanner] = useState("");
@@ -80,21 +80,39 @@ export function AffiliateHubView({ token, initialDraft, onAuthError }: Props) {
   // Collapsible Telegram setup guide
   const [showBotGuide, setShowBotGuide] = useState(false);
 
-  async function loadSummary() {
+  async function loadSummary(activeToken: string = token) {
+    const cleaned = activeToken.trim();
+    if (!cleaned) {
+      setSummary(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setErrMsg("");
     try {
-      const res = await api.fetchAffiliateSummary();
+      const res = await api.fetchAffiliateSummary(cleaned);
       setSummary(res);
     } catch (err) {
-      setErrMsg(`Không tải được dữ liệu Affiliate: ${err instanceof Error ? err.message : String(err)}`);
+      const msg = err instanceof Error ? err.message : String(err);
+      if (isAuthErr(msg)) {
+        setErrMsg("Cần nhập Bearer Token quản trị để tải dữ liệu Affiliate.");
+        onAuthError?.();
+      } else {
+        setErrMsg(`Không tải được dữ liệu Affiliate: ${msg}`);
+      }
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadSummary();
-  }, []);
+    if (!token.trim()) {
+      setSummary(null);
+      setLoading(false);
+      return;
+    }
+    loadSummary(token);
+  }, [token]);
 
   useEffect(() => {
     if (initialDraft?.url) {

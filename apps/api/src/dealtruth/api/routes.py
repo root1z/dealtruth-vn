@@ -1190,7 +1190,10 @@ _BENCHMARK_CACHE: tuple[tuple[int, int], dict] | None = None
 
 
 @router.get("/api/v1/research/benchmark")
-async def get_research_benchmark(response: Response) -> dict:
+async def get_research_benchmark(
+    response: Response,
+    _: Annotated[None, Depends(require_ingest_token)],
+) -> dict:
     global _BENCHMARK_CACHE
     root = _repo_root()
     dataset_path = root / "research" / "benchmark_dataset.json"
@@ -1209,13 +1212,14 @@ async def get_research_benchmark(response: Response) -> dict:
         report["seed_watchlist"] = load_seed_watchlist_summary(seed_path)
         _BENCHMARK_CACHE = (cache_key, report)
 
-    response.headers["Cache-Control"] = "public, max-age=300, s-maxage=3600"
+    response.headers["Cache-Control"] = "private, no-store"
     return report
 
 
 @router.get("/api/v1/research/affiliate-viability")
 async def get_affiliate_viability_report(
     session: Annotated[AsyncSession, Depends(get_db_session)],
+    _: Annotated[None, Depends(require_ingest_token)],
 ) -> dict:
     listing_rows = (
         await session.execute(
@@ -1283,6 +1287,7 @@ async def get_affiliate_viability_report(
 @router.get("/api/v1/alerts/digest-preview")
 async def preview_pre_0h_digest(
     session: Annotated[AsyncSession, Depends(get_db_session)],
+    _: Annotated[None, Depends(require_ingest_token)],
 ) -> dict:
     rows = (
         await session.execute(
@@ -1335,6 +1340,12 @@ async def seed_demo_watchlist(
     _: Annotated[None, Depends(require_ingest_token)],
 ) -> dict:
     """Populate illustrative multi-trap SKU histories for interactive dashboard walkthrough."""
+    settings = get_settings()
+    if settings.is_production and not settings.allow_demo_seed:
+        raise HTTPException(
+            status_code=403,
+            detail="Không cho phép nạp dữ liệu giả lập trên môi trường production (tuân thủ Luật 75/2025/QH15).",
+        )
     now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
 
     # 1. Cross-shop Canon: Apple AirPods 4 ANC (Tiki, CellphoneS, Shopee Mall)
@@ -3090,6 +3101,7 @@ async def redirect_tracked_affiliate_link(
 @router.get("/api/v1/affiliate/summary", response_model=AffiliateSummaryResponse)
 async def get_affiliate_summary(
     session: Annotated[AsyncSession, Depends(get_db_session)],
+    _: Annotated[None, Depends(require_ingest_token)],
 ) -> AffiliateSummaryResponse:
     settings = get_settings()
     pub_id = await discover_accesstrade_pub_id(session, settings.accesstrade_pub_id)
