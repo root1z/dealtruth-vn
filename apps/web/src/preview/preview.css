@@ -1462,6 +1462,261 @@ html[data-dt-surface="preview"] body::before {
   background: var(--dtp-good-bg);
 }
 
+.dtp-row-item.picked {
+  background: #fff8dc;
+}
+
+.dtp-compare-row-thumb {
+  flex-shrink: 0;
+}
+
+.dtp-compare-row-thumb .dtp-item-thumb,
+.dtp-compare-row-thumb .dtp-item-glyph {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  border-width: 2.5px;
+  box-shadow: 3px 3px 0 #17140d;
+}
+
+.dtp-btn-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 6px 11px;
+  border: 2.5px solid var(--dtp-border);
+  border-radius: 11px;
+  box-shadow: 3px 3px 0 #17140d;
+  background: var(--dtp-surface);
+  color: var(--dtp-ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 140ms ease-out, box-shadow 140ms ease-out, background-color 140ms ease-out;
+}
+
+.dtp-btn-pick:hover {
+  transform: translate(1px, 1px);
+  box-shadow: 2px 2px 0 #17140d;
+  background: var(--dtp-subtle);
+}
+
+.dtp-btn-pick.active {
+  background: var(--dtp-mustard);
+  color: var(--dtp-ink);
+}
+
+.dtp-compare-plat-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+/* Cross-Platform Compare Board */
+.dtp-board-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #fff9e6;
+  border: 2.5px dashed var(--dtp-border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--dtp-ink-2);
+}
+
+.dtp-compare-board {
+  background: var(--dtp-surface);
+  border: 3px solid var(--dtp-border);
+  border-radius: 18px;
+  box-shadow: var(--dtp-shadow-md);
+  padding: 16px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dtp-compare-board.staging {
+  background: var(--dtp-subtle);
+}
+
+.dtp-board-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dtp-board-head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--dtp-ink);
+}
+
+.dtp-board-verdict {
+  background: var(--dtp-good-bg);
+  border: 2.5px solid var(--dtp-border);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+
+.dtp-board-staging-slots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.dtp-board-slot {
+  border: 2.5px solid var(--dtp-border);
+  border-radius: 14px;
+  padding: 12px;
+  background: var(--dtp-surface);
+  min-width: 0;
+}
+
+.dtp-board-slot.filled {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  box-shadow: 3px 3px 0 #17140d;
+}
+
+.dtp-board-slot.empty {
+  border-style: dashed;
+  background: rgba(255, 255, 255, 0.72);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.dtp-board-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.dtp-board-grid.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dtp-board-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dtp-board-col {
+  background: var(--dtp-subtle);
+  border: 3px solid var(--dtp-border);
+  border-radius: 16px;
+  box-shadow: 4px 4px 0 #17140d;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dtp-board-col.winner {
+  background: var(--dtp-good-bg);
+}
+
+.dtp-board-col-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dtp-board-plat-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 2px solid var(--dtp-border);
+  border-radius: 9999px;
+  background: var(--dtp-surface);
+  color: var(--dtp-ink);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.dtp-board-remove {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 2px solid var(--dtp-border);
+  background: var(--dtp-surface);
+  color: var(--dtp-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.dtp-board-remove:hover {
+  background: #ffe2e0;
+}
+
+.dtp-board-prod {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dtp-board-thumb-wrap {
+  flex-shrink: 0;
+}
+
+.dtp-board-thumb-wrap .dtp-item-thumb,
+.dtp-board-thumb-wrap .dtp-item-glyph {
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  border-width: 2.5px;
+  box-shadow: 3px 3px 0 #17140d;
+}
+
+.dtp-board-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--dtp-ink);
+  line-height: 1.32;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.dtp-board-metric {
+  border-top: 2px dashed rgba(23, 20, 13, 0.16);
+  padding-top: 8px;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.dtp-board-metric-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--dtp-muted);
+  margin-bottom: 3px;
+}
+
 /* Compare Platform Summaries Strip */
 .dtp-compare-summaries {
   display: grid;
@@ -1954,6 +2209,49 @@ html[data-dt-surface="preview"] body::before {
   .dtp-spec-row {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
+  }
+
+  .dtp-compare-board {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .dtp-board-staging-slots {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .dtp-board-grid.cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .dtp-board-grid.cols-3 {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(236px, 78%);
+    overflow-x: auto;
+    padding-bottom: 6px;
+  }
+
+  .dtp-board-col {
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .dtp-board-prod {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .dtp-board-thumb-wrap .dtp-item-thumb,
+  .dtp-board-thumb-wrap .dtp-item-glyph {
+    width: 44px;
+    height: 44px;
+  }
+
+  .dtp-board-title {
+    font-size: 12.5px;
   }
 }
 

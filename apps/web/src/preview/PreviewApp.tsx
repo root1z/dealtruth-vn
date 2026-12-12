@@ -39,7 +39,10 @@ import { copyTextSafe, formatPlatformName, safeGetStorage, safeSetStorage } from
 import { PreviewDetailDrawer } from "./PreviewDetailDrawer";
 import {
   applyDemoOverlayToItem,
+  autoPickCrossPlatformPair,
+  buildCompareBoardVerdict,
   cleanPeerShopLabel,
+  compareProductKey,
   computeListDiscountPct,
   formatPriceVnd,
   formatRelativeVi,
@@ -290,6 +293,9 @@ export default function PreviewApp() {
   const [compareLoading, setCompareLoading] = useState(false);
   const [compareData, setCompareData] = useState<LiveCompareResponse | null>(null);
   const [compareError, setCompareError] = useState("");
+  const [boardPicks, setBoardPicks] = useState<DiscoveredProduct[]>([]);
+  const [compareRowPlatFilter, setCompareRowPlatFilter] = useState("ALL");
+  const boardRef = useRef<HTMLDivElement | null>(null);
 
   // Vouchers Tab state
   const [voucherResp, setVoucherResp] = useState<VoucherVaultResponse | null>(null);
@@ -307,6 +313,44 @@ export default function PreviewApp() {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToastMsg(""), 3200);
   }, []);
+
+  const copyCouponCode = useCallback(
+    async (code: string) => {
+      const ok = await copyTextSafe(code);
+      if (ok) {
+        setCopiedCode(code);
+        showToast(`Đã sao chép mã ${code}`);
+        window.setTimeout(() => setCopiedCode(""), 2200);
+      } else {
+        showToast(`Mã giảm giá: ${code}`);
+      }
+    },
+    [showToast]
+  );
+
+  const toggleBoardPick = useCallback(
+    (item: DiscoveredProduct) => {
+      const targetKey = compareProductKey(item);
+      setBoardPicks((prev) => {
+        const exists = prev.some((x) => compareProductKey(x) === targetKey);
+        if (exists) {
+          return prev.filter((x) => compareProductKey(x) !== targetKey);
+        }
+        if (prev.length >= 3) {
+          showToast("Board đối đầu tối đa 3 sản phẩm — bỏ bớt 1 món để chọn món khác.");
+          return prev;
+        }
+        const next = [...prev, item];
+        if (prev.length === 1 && next.length === 2) {
+          window.setTimeout(() => {
+            boardRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }, 80);
+        }
+        return next;
+      });
+    },
+    [showToast]
+  );
 
   useEffect(() => {
     const prevAttr = document.documentElement.getAttribute("data-dt-surface");
@@ -532,6 +576,8 @@ export default function PreviewApp() {
       return;
     }
     clearResolvedUrl();
+    setBoardPicks([]);
+    setCompareRowPlatFilter("ALL");
     setCompareQuery(cleaned);
     if (!looksLikeCommerceUrl(cleaned)) {
       setSearchInput(cleaned);
@@ -1654,6 +1700,21 @@ export default function PreviewApp() {
                     /^https?:\/\//i.test(s.search_url)
                 );
                 const bridgeVouchers = (compareData.bridge_vouchers ?? []).slice(0, 3);
+                const autoPair = autoPickCrossPlatformPair(compareData.query, compareData.items);
+                const secondAutoPair =
+                  boardPicks.length === 1
+                    ? autoPickCrossPlatformPair(compareData.query, compareData.items, boardPicks[0])
+                    : [];
+                const boardVerdict = buildCompareBoardVerdict(boardPicks);
+                const platCountMap = new Map<string, number>();
+                for (const it of compareData.items) {
+                  platCountMap.set(it.platform, (platCountMap.get(it.platform) ?? 0) + 1);
+                }
+                const itemPlatCounts = Array.from(platCountMap.entries());
+                const displayedCompareItems =
+                  compareRowPlatFilter === "ALL"
+                    ? compareData.items
+                    : compareData.items.filter((x) => x.platform === compareRowPlatFilter);
 
                 return (
                   <div className="dtp-panel-card">
@@ -1746,34 +1807,338 @@ export default function PreviewApp() {
                       </div>
                     )}
 
+                    {boardPicks.length === 0 && compareData.items.length >= 2 && (
+                      <div className="dtp-board-prompt">
+                        <span>
+                          Chọn <strong>&ldquo;+ So sánh&rdquo;</strong> ở 2–3 món từ các sàn bên dưới để mở Board đối đầu giá thực, mã giảm &amp; uy tín.
+                        </span>
+                        {autoPair.length === 2 && (
+                          <button
+                            type="button"
+                            className="dtp-btn-secondary"
+                            style={{ minHeight: 36, padding: "6px 12px", fontSize: 13 }}
+                            onClick={() => setBoardPicks(autoPair)}
+                          >
+                            <Sparkles size={14} aria-hidden="true" />
+                            Gợi ý cặp 2 sàn khớp nhất
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {boardPicks.length === 1 && (
+                      <div ref={boardRef} className="dtp-compare-board staging">
+                        <div className="dtp-board-head">
+                          <div className="dtp-board-head-title">
+                            <GitCompare size={17} aria-hidden="true" />
+                            <span>Board đối đầu đa sàn (đã chọn 1/3)</span>
+                          </div>
+                          <button
+                            type="button"
+                            className="dtp-btn-secondary"
+                            style={{ minHeight: 32, padding: "4px 10px", fontSize: 12 }}
+                            onClick={() => setBoardPicks([])}
+                          >
+                            Xóa chọn
+                          </button>
+                        </div>
+                        <div className="dtp-board-staging-slots">
+                          {(() => {
+                            const pick1 = boardPicks[0];
+                            const p1Eff = pick1.effective_price_vnd > 0 ? pick1.effective_price_vnd : pick1.selling_price_vnd;
+                            return (
+                              <div className="dtp-board-slot filled">
+                                <div className="dtp-compare-row-thumb">
+                                  <ProductThumb
+                                    thumbnailUrl={pick1.thumbnail_url}
+                                    title={pick1.title}
+                                    kind={inferProductKind(pick1.title, pick1.category).key}
+                                  />
+                                </div>
+                                <div style={{ minWidth: 0, flex: 1 }}>
+                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                                    <span className="dtp-board-plat-badge">{formatPlatformName(pick1.platform)}</span>
+                                    <button
+                                      type="button"
+                                      className="dtp-board-remove"
+                                      aria-label="Bỏ sản phẩm này"
+                                      onClick={() => toggleBoardPick(pick1)}
+                                    >
+                                      <X size={14} aria-hidden="true" />
+                                    </button>
+                                  </div>
+                                  <div className="dtp-board-title">{pick1.title}</div>
+                                  <div className="dtp-num" style={{ fontSize: 15, fontWeight: 800, color: "var(--dtp-ink)", marginTop: 4 }}>
+                                    {formatPriceVnd(p1Eff)}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })()}
+                          <div className="dtp-board-slot empty">
+                            <div style={{ fontSize: 13, color: "var(--dtp-ink-2)", fontWeight: 600 }}>
+                              Chọn thêm 1 sản phẩm ở sàn khác bên dưới để đối chiếu...
+                            </div>
+                            {secondAutoPair.length === 2 && (
+                              <button
+                                type="button"
+                                className="dtp-btn-secondary"
+                                style={{ minHeight: 34, padding: "5px 11px", fontSize: 12, marginTop: 8 }}
+                                onClick={() => setBoardPicks(secondAutoPair)}
+                              >
+                                <Sparkles size={13} aria-hidden="true" />
+                                Tự ghép với {formatPlatformName(secondAutoPair[1].platform)}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {boardPicks.length >= 2 && boardVerdict && (
+                      <div ref={boardRef} className="dtp-compare-board active">
+                        <div className="dtp-board-head">
+                          <div className="dtp-board-head-title">
+                            <GitCompare size={17} aria-hidden="true" />
+                            <span>Board đối đầu chốt kèo ({boardPicks.length} sản phẩm)</span>
+                          </div>
+                          <button
+                            type="button"
+                            className="dtp-btn-secondary"
+                            style={{ minHeight: 32, padding: "4px 10px", fontSize: 12 }}
+                            onClick={() => setBoardPicks([])}
+                          >
+                            Xóa tất cả
+                          </button>
+                        </div>
+
+                        <div className="dtp-board-verdict">
+                          <div style={{ fontSize: 13.5, fontWeight: 800, color: "var(--dtp-ink)" }}>
+                            {boardVerdict.headlineVi}
+                          </div>
+                          {boardVerdict.tipVi && (
+                            <div style={{ fontSize: 12.5, color: "var(--dtp-ink-2)", marginTop: 3 }}>
+                              {boardVerdict.tipVi}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className={`dtp-board-grid cols-${boardPicks.length}`}>
+                          {boardPicks.map((p) => {
+                            const pKey = compareProductKey(p);
+                            const isColWinner = pKey === boardVerdict.winnerKey;
+                            const pEff = p.effective_price_vnd > 0 ? p.effective_price_vnd : p.selling_price_vnd;
+                            const deltaVnd = Math.max(0, pEff - boardVerdict.winnerEffVnd);
+                            const topVoucher = p.matched_vouchers?.[0];
+                            const ratingSoldText =
+                              p.rating_average > 0 || p.quantity_sold > 0
+                                ? `${p.rating_average > 0 ? `${p.rating_average.toFixed(1)}★` : ""}${
+                                    p.quantity_sold > 0
+                                      ? `${p.rating_average > 0 ? " • " : ""}Đã bán ${p.quantity_sold.toLocaleString("vi-VN")}`
+                                      : ""
+                                  }`
+                                : "";
+
+                            return (
+                              <div key={pKey} className={`dtp-board-col ${isColWinner ? "winner" : ""}`}>
+                                <div className="dtp-board-col-top">
+                                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", minWidth: 0 }}>
+                                    <span className="dtp-board-plat-badge">{formatPlatformName(p.platform)}</span>
+                                    {isColWinner && <span className="dtp-verdict good">Rẻ nhất</span>}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="dtp-board-remove"
+                                    aria-label="Bỏ sản phẩm này"
+                                    onClick={() => toggleBoardPick(p)}
+                                  >
+                                    <X size={14} aria-hidden="true" />
+                                  </button>
+                                </div>
+
+                                <div className="dtp-board-prod">
+                                  <div className="dtp-board-thumb-wrap">
+                                    <ProductThumb
+                                      thumbnailUrl={p.thumbnail_url}
+                                      title={p.title}
+                                      kind={inferProductKind(p.title, p.category).key}
+                                    />
+                                  </div>
+                                  <div className="dtp-board-title">{p.title}</div>
+                                </div>
+
+                                <div className="dtp-board-metric">
+                                  <div className="dtp-board-metric-label">Giá thực trả</div>
+                                  <div
+                                    className="dtp-num"
+                                    style={{
+                                      fontSize: 18,
+                                      fontWeight: 800,
+                                      color: isColWinner ? "var(--dtp-good)" : "var(--dtp-ink)",
+                                    }}
+                                  >
+                                    {formatPriceVnd(pEff)}
+                                  </div>
+                                  {p.original_price_vnd > pEff && (
+                                    <div className="dtp-price-strike dtp-num" style={{ marginLeft: 0, fontSize: 12 }}>
+                                      {formatPriceVnd(p.original_price_vnd)}
+                                    </div>
+                                  )}
+                                  <div
+                                    className="dtp-num"
+                                    style={{
+                                      fontSize: 12,
+                                      fontWeight: 700,
+                                      color: isColWinner ? "var(--dtp-good)" : "var(--dtp-muted)",
+                                      marginTop: 2,
+                                    }}
+                                  >
+                                    {isColWinner ? "Mức giá tốt nhất" : `+${formatPriceVnd(deltaVnd)}`}
+                                  </div>
+                                  {p.pack_quantity > 1 && p.unit_price_vnd != null && (
+                                    <div style={{ fontSize: 11.5, color: "var(--dtp-ink-2)", marginTop: 2 }}>
+                                      {formatPriceVnd(p.unit_price_vnd)} / {p.unit_label}
+                                    </div>
+                                  )}
+                                </div>
+
+                                <div className="dtp-board-metric">
+                                  <div className="dtp-board-metric-label">Tách giá &amp; Mã</div>
+                                  <div style={{ fontSize: 12.5, color: "var(--dtp-ink-2)" }}>
+                                    Giá bán: <span className="dtp-num">{formatPriceVnd(p.selling_price_vnd)}</span>
+                                    {p.voucher_discount_vnd > 0
+                                      ? ` • Mã -${formatVndCompact(p.voucher_discount_vnd)}`
+                                      : " • Không cần nhập mã"}
+                                  </div>
+                                  {topVoucher?.code && (
+                                    <button
+                                      type="button"
+                                      className="dtp-url-voucher-btn"
+                                      style={{ marginTop: 5 }}
+                                      onClick={() => void copyCouponCode(topVoucher.code)}
+                                    >
+                                      {copiedCode === topVoucher.code ? (
+                                        <Check size={12} aria-hidden="true" />
+                                      ) : (
+                                        <Copy size={12} aria-hidden="true" />
+                                      )}
+                                      <span>{topVoucher.code}</span>
+                                    </button>
+                                  )}
+                                </div>
+
+                                <div className="dtp-board-metric">
+                                  <div className="dtp-board-metric-label">Vận chuyển &amp; Ưu đãi</div>
+                                  <div style={{ fontSize: 12.5, color: p.has_freeship ? "var(--dtp-good)" : "var(--dtp-ink-2)", fontWeight: p.has_freeship ? 700 : 500 }}>
+                                    {p.has_freeship ? "Có Freeship" : "Phí giao theo sàn"}
+                                  </div>
+                                  {p.promo_badges.slice(0, 2).map((badge, bIdx) => (
+                                    <div key={`b-${bIdx}`} style={{ fontSize: 11.5, color: "var(--dtp-muted)", marginTop: 2 }}>
+                                      • {badge}
+                                    </div>
+                                  ))}
+                                </div>
+
+                                <div className="dtp-board-metric">
+                                  <div className="dtp-board-metric-label">Gian hàng &amp; Uy tín</div>
+                                  <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--dtp-ink)" }}>{p.shop_name}</div>
+                                  <div
+                                    style={{
+                                      fontSize: 12,
+                                      fontWeight: p.is_official_mall ? 700 : 500,
+                                      color: p.is_official_mall ? "var(--dtp-good)" : "var(--dtp-muted)",
+                                      marginTop: 2,
+                                    }}
+                                  >
+                                    {p.is_official_mall ? "Chính hãng / Mall" : "Gian hàng thường"}
+                                  </div>
+                                  {ratingSoldText && (
+                                    <div style={{ fontSize: 11.5, color: "var(--dtp-muted)", marginTop: 2 }}>
+                                      {ratingSoldText}
+                                    </div>
+                                  )}
+                                </div>
+
+                                <a
+                                  href={p.affiliate_url || p.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className={isColWinner ? "dtp-btn-cta" : "dtp-btn-secondary"}
+                                  style={{ minHeight: 38, padding: "7px 10px", fontSize: 12.5, textDecoration: "none", marginTop: "auto", justifyContent: "center" }}
+                                >
+                                  Mua tại {formatPlatformName(p.platform)} <ExternalLink size={13} aria-hidden="true" />
+                                </a>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {itemPlatCounts.length >= 2 && (
+                      <div className="dtp-compare-plat-filters" role="group" aria-label="Lọc nhanh theo sàn">
+                        <button
+                          type="button"
+                          className={`dtp-chip ${compareRowPlatFilter === "ALL" ? "active" : ""}`}
+                          onClick={() => setCompareRowPlatFilter("ALL")}
+                        >
+                          Tất cả sàn ({compareData.items.length})
+                        </button>
+                        {itemPlatCounts.map(([plat, cnt]) => (
+                          <button
+                            key={`row-plat-${plat}`}
+                            type="button"
+                            className={`dtp-chip ${compareRowPlatFilter === plat ? "active" : ""}`}
+                            onClick={() => setCompareRowPlatFilter(plat)}
+                          >
+                            {formatPlatformName(plat)} ({cnt})
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
                     {compareData.items.length === 0 ? (
                       <div style={{ fontSize: 13, color: "var(--dtp-muted)" }}>
                         Chưa thấy giá trực tiếp cho từ khóa này ở các cửa hàng theo dõi. Hãy thử từ khóa ngắn hơn (2–4 chữ) hoặc mở tìm kiếm trực tiếp phía trên.
                       </div>
                     ) : (
                       <div className="dtp-row-list">
-                        {compareData.items.map((it: DiscoveredProduct, idx: number) => {
-                          const isBest = idx === 0;
+                        {displayedCompareItems.map((it: DiscoveredProduct, idx: number) => {
+                          const isBest = compareRowPlatFilter === "ALL" && idx === 0;
+                          const rowKey = compareProductKey(it);
+                          const pickIdx = boardPicks.findIndex((p) => compareProductKey(p) === rowKey);
                           return (
-                            <div key={`${it.platform}-${it.platform_item_id}-${idx}`} className={`dtp-row-item dtp-stack-mobile ${isBest ? "winner" : ""}`}>
-                              <div style={{ minWidth: 0, flex: 1 }}>
-                                <div style={{ fontSize: 14, fontWeight: 700, color: "var(--dtp-ink)" }}>
-                                  {it.title}
+                            <div
+                              key={`${it.platform}-${it.platform_item_id}-${idx}`}
+                              className={`dtp-row-item dtp-stack-mobile ${isBest ? "winner" : ""} ${pickIdx !== -1 ? "picked" : ""}`}
+                            >
+                              <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flex: 1 }}>
+                                <div className="dtp-compare-row-thumb">
+                                  <ProductThumb
+                                    thumbnailUrl={it.thumbnail_url}
+                                    title={it.title}
+                                    kind={inferProductKind(it.title, it.category).key}
+                                  />
                                 </div>
-                                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4, fontSize: 12, color: "var(--dtp-muted)" }}>
-                                  <span>
-                                    {formatPlatformName(it.platform)} • {it.shop_name}
-                                  </span>
-                                  {it.is_official_mall && <span style={{ color: "var(--dtp-good)", fontWeight: 600 }}>Chính hãng</span>}
-                                  {it.has_freeship && (
-                                    <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-                                      <Truck size={12} aria-hidden="true" /> Freeship
+                                <div style={{ minWidth: 0, flex: 1 }}>
+                                  <div style={{ fontSize: 14, fontWeight: 700, color: "var(--dtp-ink)" }}>
+                                    {it.title}
+                                  </div>
+                                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4, fontSize: 12, color: "var(--dtp-muted)" }}>
+                                    <span>
+                                      {formatPlatformName(it.platform)} • {it.shop_name}
                                     </span>
-                                  )}
+                                    {it.is_official_mall && <span style={{ color: "var(--dtp-good)", fontWeight: 600 }}>Chính hãng</span>}
+                                    {it.has_freeship && (
+                                      <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                                        <Truck size={12} aria-hidden="true" /> Freeship
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
-                              <div style={{ display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
-                                <div style={{ textAlign: "right" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, flexWrap: "wrap" }}>
+                                <div style={{ textAlign: "right", marginRight: 4 }}>
                                   <div
                                     className="dtp-num"
                                     style={{ fontSize: 16, fontWeight: 700, color: isBest ? "var(--dtp-good)" : "var(--dtp-ink)" }}
@@ -1786,6 +2151,19 @@ export default function PreviewApp() {
                                     </div>
                                   )}
                                 </div>
+                                <button
+                                  type="button"
+                                  className={`dtp-btn-pick ${pickIdx !== -1 ? "active" : ""}`}
+                                  onClick={() => toggleBoardPick(it)}
+                                >
+                                  {pickIdx !== -1 ? (
+                                    <>
+                                      <Check size={13} aria-hidden="true" /> Đã chọn (#{pickIdx + 1})
+                                    </>
+                                  ) : (
+                                    "+ So sánh"
+                                  )}
+                                </button>
                                 <a
                                   href={it.affiliate_url || it.url}
                                   target="_blank"

@@ -1,4 +1,4 @@
-import type { SeriesPoint, SkuDeepDive, VerdictType, WatchlistItem } from "../types";
+import type { DiscoveredProduct, SeriesPoint, SkuDeepDive, VerdictType, WatchlistItem } from "../types";
 import { formatPlatformName } from "../utils/browser";
 
 export type ProductKindKey =
@@ -480,5 +480,168 @@ export function applyDemoOverlayToItem(item: WatchlistItem): WatchlistItem {
     traps: patch.traps.map((t) => t.code),
     summary_vi: patch.summaryVi,
     confidence: "HIGH",
+  };
+}
+
+export interface CompareBoardVerdict {
+  winnerKey: string;
+  winnerEffVnd: number;
+  savingsVnd: number;
+  headlineVi: string;
+  tipVi: string;
+}
+
+export function compareProductKey(
+  it: Pick<DiscoveredProduct, "platform" | "platform_item_id">
+): string {
+  return `${(it.platform || "").toLowerCase()}::${it.platform_item_id}`;
+}
+
+export function tokenizeCompareText(text: string): string[] {
+  const all = normalizeViSearch(text).match(/[a-z0-9]+/g) ?? [];
+  const ge2 = all.filter((tok) => tok.length >= 2);
+  return ge2.length > 0 ? ge2 : all;
+}
+
+function discoveredEffPrice(p: Pick<DiscoveredProduct, "effective_price_vnd" | "selling_price_vnd">): number {
+  return p.effective_price_vnd > 0 ? p.effective_price_vnd : p.selling_price_vnd;
+}
+
+function tokenWeight(tok: string): number {
+  return /\d/.test(tok) ? 2.5 : 1.0;
+}
+
+function weightedTokenOverlap(targetSet: Set<string>, refTokens: string[]): number {
+  if (refTokens.length === 0) return 0;
+  let totalW = 0;
+  let matchedW = 0;
+  for (const tok of refTokens) {
+    const w = tokenWeight(tok);
+    totalW += w;
+    if (targetSet.has(tok)) matchedW += w;
+  }
+  return totalW > 0 ? matchedW / totalW : 0;
+}
+
+function pickCrossPlatformMatchForAnchor(
+  anchor: DiscoveredProduct,
+  qTokens: string[],
+  valid: DiscoveredProduct[]
+): DiscoveredProduct | null {
+  const anchorPlat = (anchor.platform || "").toLowerCase();
+  const anchorPrice = discoveredEffPrice(anchor);
+  if (anchorPrice <= 0) return null;
+  const anchorTokens = tokenizeCompareText(anchor.title);
+
+  const candidates = valid.filter((c) => {
+    if ((c.platform || "").toLowerCase() === anchorPlat) return false;
+    const ratio = discoveredEffPrice(c) / anchorPrice;
+    return ratio >= 0.45 && ratio <= 2.25;
+  });
+
+  let best: DiscoveredProduct | null = null;
+  let bestScore = -1;
+  let bestPrice = Number.MAX_SAFE_INTEGER;
+
+  for (const c of candidates) {
+    const cSet = new Set(tokenizeCompareText(c.title));
+    const qOverlap = weightedTokenOverlap(cSet, qTokens);
+    const tOverlap = weightedTokenOverlap(cSet, anchorTokens);
+    if (qOverlap <= 0 && tOverlap <= 0) continue;
+    const score = qOverlap * 1.4 + tOverlap + (c.is_official_mall ? 0.08 : 0);
+    const price = discoveredEffPrice(c);
+    if (
+      score > bestScore + 1e-6 ||
+      (Math.abs(score - bestScore) <= 1e-6 && price < bestPrice)
+    ) {
+      best = c;
+      bestScore = score;
+      bestPrice = price;
+    }
+  }
+  return best;
+}
+
+export function autoPickCrossPlatformPair(
+  query: string,
+  items: DiscoveredProduct[],
+  anchor?: DiscoveredProduct
+): DiscoveredProduct[] {
+  const valid = items.filter((it) => discoveredEffPrice(it) > 0);
+  if (anchor) {
+    const partner = pickCrossPlatformMatchForAnchor(anchor, tokenizeCompareText(query), valid);
+    return partner ? [anchor, partner] : [anchor];
+  }
+  if (valid.length < 2) return [];
+
+  const qTokens = tokenizeCompareText(query);
+  const scored = valid.map((item) => {
+    const qMatch = weightedTokenOverlap(new Set(tokenizeCompareText(item.title)), qTokens);
+    return { item, qMatch, eff: discoveredEffPrice(item) };
+  });
+  const strong = scored.filter((s) => s.qMatch >= 0.5);
+  const pool = (strong.length > 0 ? strong : scored.filter((s) => s.qMatch > 0));
+  if (pool.length === 0) return [];
+
+  pool.sort((a, b) => {
+    const aScore = a.qMatch + (a.item.is_official_mall ? 0.08 : 0);
+    const bScore = b.qMatch + (b.item.is_official_mall ? 0.08 : 0);
+    if (Math.abs(bScore - aScore) > 1e-4) return bScore - aScore;
+    return a.eff - b.eff;
+  });
+
+  const first = pool[0].item;
+  const second = pickCrossPlatformMatchForAnchor(first, qTokens, valid);
+  if (!second) return [];
+  return [first, second].sort((a, b) => discoveredEffPrice(a) - discoveredEffPrice(b));
+}
+
+export function buildCompareBoardVerdict(picks: DiscoveredProduct[]): CompareBoardVerdict | null {
+  if (picks.length < 2) return null;
+  const sorted = [...picks].sort((a, b) => {
+    const pa = discoveredEffPrice(a);
+    const pb = discoveredEffPrice(b);
+    if (pa !== pb) return pa - pb;
+    if (a.is_official_mall !== b.is_official_mall) return a.is_official_mall ? -1 : 1;
+    if (a.has_freeship !== b.has_freeship) return a.has_freeship ? -1 : 1;
+    return b.rating_average - a.rating_average;
+  });
+
+  const winner = sorted[0];
+  const highest = sorted[sorted.length - 1];
+  const winnerEffVnd = discoveredEffPrice(winner);
+  const savingsVnd = Math.max(0, discoveredEffPrice(highest) - winnerEffVnd);
+  const winnerPlat = formatPlatformName(winner.platform);
+
+  const headlineVi =
+    savingsVnd > 0
+      ? `Kèo lợi nhất: ${winnerPlat} (${winner.shop_name}) — tiết kiệm ${formatPriceVnd(savingsVnd)} so với mức cao nhất trong bảng.`
+      : `Giá thực trả ngang nhau (${formatPriceVnd(winnerEffVnd)}) — ưu tiên ${winnerPlat} (${winner.shop_name}) nhờ uy tín & ưu đãi.`;
+
+  let tipVi = "";
+  const maxMallPremium = Math.max(150_000, winnerEffVnd * 0.06);
+  const mallAlt = !winner.is_official_mall
+    ? sorted.find((p) => p.is_official_mall && discoveredEffPrice(p) - winnerEffVnd <= maxMallPremium)
+    : undefined;
+
+  if (mallAlt) {
+    const diff = discoveredEffPrice(mallAlt) - winnerEffVnd;
+    tipVi = `Gợi ý an tâm: ${formatPlatformName(mallAlt.platform)} (${mallAlt.shop_name}) chỉ nhỉnh hơn ${formatPriceVnd(diff)} nhưng là gian hàng Chính hãng${mallAlt.has_freeship ? " & có Freeship" : ""}.`;
+  } else if (!winner.has_freeship) {
+    const fsAlt = sorted.find(
+      (p) => p.has_freeship && discoveredEffPrice(p) - winnerEffVnd <= 35_000
+    );
+    if (fsAlt) {
+      const diff = discoveredEffPrice(fsAlt) - winnerEffVnd;
+      tipVi = `Lưu ý phí ship: ${formatPlatformName(fsAlt.platform)} chỉ cao hơn ${formatPriceVnd(diff)} nhưng có sẵn Freeship.`;
+    }
+  }
+
+  return {
+    winnerKey: compareProductKey(winner),
+    winnerEffVnd,
+    savingsVnd,
+    headlineVi,
+    tipVi,
   };
 }
