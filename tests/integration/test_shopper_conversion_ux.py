@@ -372,9 +372,12 @@ def test_compare_live_includes_local_cellphones_tgdd_decorates_search_urls_and_h
         assert sums["cellphones"]["count"] == 1
         assert sums["tgdd"]["status"] == "empty"
         assert sums["tgdd"]["count"] == 0
-        assert "go.isclix.com" in sums["tgdd"]["search_url"]
-        assert "go.isclix.com" in sums["shopee"]["search_url"]
-        assert "go.isclix.com" in sums["lazada"]["search_url"]
+        assert sums["tgdd"]["search_url"].startswith("/go/")
+        assert sums["shopee"]["search_url"].startswith("/go/")
+        assert sums["lazada"]["search_url"].startswith("/go/")
+        tgdd_redir = client.get(sums["tgdd"]["search_url"], follow_redirects=False)
+        assert tgdd_redir.status_code == 302
+        assert "go.isclix.com" in tgdd_redir.headers["location"]
         for s in body["platform_summaries"]:
             low_note = s["note_vi"].lower()
             assert "bot ẩn danh" not in low_note

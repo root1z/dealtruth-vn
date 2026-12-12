@@ -1,5 +1,6 @@
 """Repository operations with explicit column projections and idempotent intervals."""
 
+import hashlib
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -1174,6 +1175,187 @@ async def _generate_click_code(session: AsyncSession) -> str:
 def _is_vn_golden_hour(now_utc: datetime | None = None) -> bool:
     vn_dt = (now_utc or datetime.now(UTC)) + timedelta(hours=7)
     return vn_dt.hour in {0, 8, 9, 11, 12, 19, 20, 23}
+
+
+def compute_deterministic_click_code(
+    platform: str,
+    source_channel: str,
+    experiment_group: str,
+    target_url: str,
+) -> str:
+    """Compute deterministic 12-char SHA-256 click_code for idempotent /go/ attribution."""
+    payload = (
+        f"{(platform or '').strip().lower()}|"
+        f"{(source_channel or '').strip().lower()}|"
+        f"{(experiment_group or '').strip().lower()}|"
+        f"{(target_url or '').strip()}"
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
+
+
+async def batch_get_or_create_affiliate_clicks(
+    session: AsyncSession,
+    specs: list[dict],
+) -> dict[str, AffiliateClick]:
+    """Batch-lookup or race-safely upsert deterministic AffiliateClick rows in <=2 queries."""
+    by_code: dict[str, dict] = {}
+    for spec in specs:
+        target_clean = str(spec.get("target_url") or "").strip()
+        if not target_clean:
+            continue
+        plat_clean = str(spec.get("platform") or "").strip()[:32] or "other"
+        ch_clean = str(spec.get("source_channel") or "web").strip()[:32] or "web"
+        exp_clean = str(spec.get("experiment_group") or "organic").strip()[:64] or "organic"
+        code = compute_deterministic_click_code(plat_clean, ch_clean, exp_clean, target_clean)
+        if code in by_code:
+            continue
+        aff_clean = (str(spec.get("affiliate_url") or "").strip() or target_clean)[:1536]
+        short_clean = str(spec.get("short_link") or "").strip()[:512]
+        mode_clean = str(spec.get("tracking_mode") or "direct_unmonetized").strip()[:48] or "direct_unmonetized"
+        by_code[code] = {
+            "platform": plat_clean,
+            "source_channel": ch_clean,
+            "experiment_group": exp_clean,
+            "is_golden_hour": spec.get("is_golden_hour"),
+            "title": str(spec.get("title") or "").strip()[:512],
+            "target_url": target_clean,
+            "affiliate_url": aff_clean,
+            "short_link": short_clean,
+            "tracking_mode": mode_clean,
+            "voucher_code": str(spec.get("voucher_code") or "").strip()[:64],
+            "utm_campaign": str(spec.get("utm_campaign") or "").strip()[:128],
+        }
+
+    if not by_code:
+        return {}
+
+    codes = list(by_code.keys())
+    existing_rows = list(
+        (
+            await session.scalars(
+                select(AffiliateClick).where(AffiliateClick.click_code.in_(codes))
+            )
+        ).all()
+    )
+    result_map: dict[str, AffiliateClick] = {row.click_code: row for row in existing_rows}
+    modified = False
+
+    for code, row in result_map.items():
+        spec = by_code[code]
+        new_aff = spec["affiliate_url"]
+        is_downgrade = spec["tracking_mode"] == "direct_unmonetized" and row.tracking_mode != "direct_unmonetized"
+        if new_aff and new_aff != row.affiliate_url and not is_downgrade:
+            row.affiliate_url = new_aff
+            row.tracking_mode = spec["tracking_mode"]
+            if spec["short_link"] and spec["short_link"] != row.short_link:
+                row.short_link = spec["short_link"]
+            modified = True
+
+    if modified:
+        await session.flush()
+
+    missing_codes = [c for c in codes if c not in result_map]
+    if missing_codes:
+        now_utc = datetime.now(UTC)
+        golden_default = _is_vn_golden_hour(now_utc)
+        values_list = [
+            {
+                "click_code": code,
+                "platform": by_code[code]["platform"],
+                "source_channel": by_code[code]["source_channel"],
+                "experiment_group": by_code[code]["experiment_group"],
+                "is_golden_hour": (
+                    golden_default
+                    if by_code[code]["is_golden_hour"] is None
+                    else bool(by_code[code]["is_golden_hour"])
+                ),
+                "title": by_code[code]["title"],
+                "target_url": by_code[code]["target_url"][:1024],
+                "affiliate_url": by_code[code]["affiliate_url"],
+                "short_link": by_code[code]["short_link"],
+                "tracking_mode": by_code[code]["tracking_mode"],
+                "voucher_code": by_code[code]["voucher_code"],
+                "utm_campaign": by_code[code]["utm_campaign"],
+                "click_count": 0,
+                "created_at": now_utc,
+            }
+            for code in missing_codes
+        ]
+        dialect_name = session.bind.dialect.name if session.bind else ""
+        if dialect_name in ("postgresql", "sqlite"):
+            insert_fn = pg_insert if dialect_name == "postgresql" else sqlite_insert
+            for idx in range(0, len(values_list), 50):
+                chunk = values_list[idx : idx + 50]
+                stmt = (
+                    insert_fn(AffiliateClick)
+                    .values(chunk)
+                    .on_conflict_do_nothing(index_elements=[AffiliateClick.click_code])
+                )
+                res = await session.execute(stmt)
+                if res.rowcount != 0:
+                    modified = True
+        else:
+            for val in values_list:
+                session.add(AffiliateClick(**val))
+            await session.flush()
+            modified = True
+
+        fetched_rows = list(
+            (
+                await session.scalars(
+                    select(AffiliateClick).where(AffiliateClick.click_code.in_(missing_codes))
+                )
+            ).all()
+        )
+        for row in fetched_rows:
+            result_map[row.click_code] = row
+
+    if modified:
+        session.info["_aff_clicks_dirty"] = True
+
+    return result_map
+
+
+async def get_or_create_affiliate_click(
+    session: AsyncSession,
+    *,
+    platform: str,
+    source_channel: str,
+    title: str,
+    target_url: str,
+    affiliate_url: str,
+    short_link: str = "",
+    tracking_mode: str = "direct_unmonetized",
+    voucher_code: str = "",
+    utm_campaign: str = "",
+    experiment_group: str = "organic",
+    is_golden_hour: bool | None = None,
+) -> AffiliateClick:
+    """Thin single-item wrapper around batch_get_or_create_affiliate_clicks."""
+    plat_clean = (platform or "").strip()[:32] or "other"
+    ch_clean = (source_channel or "web").strip()[:32] or "web"
+    exp_clean = (experiment_group or "organic").strip()[:64] or "organic"
+    target_clean = (target_url or "").strip()
+    by_code = await batch_get_or_create_affiliate_clicks(
+        session,
+        [
+            {
+                "platform": plat_clean,
+                "source_channel": ch_clean,
+                "experiment_group": exp_clean,
+                "title": title,
+                "target_url": target_clean,
+                "affiliate_url": affiliate_url,
+                "short_link": short_link,
+                "tracking_mode": tracking_mode,
+                "voucher_code": voucher_code,
+                "utm_campaign": utm_campaign,
+                "is_golden_hour": is_golden_hour,
+            }
+        ],
+    )
+    code = compute_deterministic_click_code(plat_clean, ch_clean, exp_clean, target_clean)
+    return by_code[code]
 
 
 async def create_affiliate_click(

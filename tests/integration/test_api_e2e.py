@@ -846,12 +846,20 @@ def test_affiliate_hub_convert_redirect_campaigns_orders_and_bot(tmp_path, monke
         )
         assert wl_add.status_code == 200
         wl_list = client.get("/api/v1/watchlist").json()
-        assert wl_list[0]["affiliate_url"].startswith(
+        assert wl_list[0]["affiliate_url"].startswith("/go/")
+        wl_redir = client.head(wl_list[0]["affiliate_url"], follow_redirects=False)
+        assert wl_redir.status_code == 302
+        assert wl_redir.headers["location"].startswith(
             "https://go.isclix.com/deep_link/5072843838151560533/6259155740535091857?"
         )
 
         cmp_res = client.get("/api/v1/compare/live?q=jbl&platforms=tiki").json()
-        assert cmp_res["items"][0]["affiliate_url"].startswith("https://go.isclix.com/deep_link/5072843838151560533?")
+        assert cmp_res["items"][0]["affiliate_url"].startswith("/go/")
+        cmp_redir = client.head(cmp_res["items"][0]["affiliate_url"], follow_redirects=False)
+        assert cmp_redir.status_code == 302
+        assert cmp_redir.headers["location"].startswith(
+            "https://go.isclix.com/deep_link/5072843838151560533?"
+        )
 
         # Seed multiple same-shop vouchers to verify shop diversity selection in broadcast-preview
         assert client.post(

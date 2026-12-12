@@ -123,6 +123,8 @@ from dealtruth.api.tracking import click_deduplicator, extract_client_ip
 from dealtruth.config import get_settings
 from dealtruth.db.repository import (
     _ensure_utc,
+    batch_get_or_create_affiliate_clicks,
+    compute_deterministic_click_code,
     count_active_vouchers_by_platform,
     discover_accesstrade_pub_id,
     get_affiliate_click_stats,
@@ -869,10 +871,34 @@ async def list_watchlist(
             )
         else:
             item = fallback_by_sku[r.sku_id]
-        item.affiliate_url = _decorate_affiliate_url(
-            item.url, item.platform.value, pub_id, best_camps, "watchlist"
-        )
         items.append(item)
+
+    settings = get_settings()
+    wl_specs = [
+        spec
+        for idx, item in enumerate(items)
+        if (
+            spec := _build_tracked_click_spec(
+                key=f"wl:{idx}",
+                target_url=item.url,
+                platform=item.platform.value,
+                pub_id=pub_id,
+                best_camps=best_camps,
+                source_channel="watchlist",
+                medium="watchlist",
+                title=item.title,
+            )
+        )
+        is not None
+    ]
+    tracked_wl = await _batch_tracked_affiliate_urls(
+        session,
+        wl_specs,
+        public_base_url=settings.public_base_url,
+        absolute_required=False,
+    )
+    for idx, item in enumerate(items):
+        item.affiliate_url = tracked_wl.get(f"wl:{idx}", "")
 
     response.headers["Cache-Control"] = "public, max-age=0, s-maxage=30, stale-while-revalidate=60"
     return items
@@ -971,7 +997,28 @@ async def get_sku_analysis(
     if row is None:
         raise HTTPException(status_code=404, detail="SKU not found")
 
+    settings = get_settings()
     pub_id, best_camps = await _load_aff_context(session)
+    deepdive_spec = _build_tracked_click_spec(
+        key="sku",
+        target_url=row.url,
+        platform=row.platform,
+        pub_id=pub_id,
+        best_camps=best_camps,
+        source_channel="deepdive",
+        medium="deepdive",
+        title=row.title,
+    )
+    tracked_deep = (
+        await _batch_tracked_affiliate_urls(
+            session,
+            [deepdive_spec],
+            public_base_url=settings.public_base_url,
+            absolute_required=False,
+        )
+        if deepdive_spec
+        else {}
+    )
     sku_info = SkuInfoDetail(
         sku_id=row.sku_id,
         listing_id=row.listing_id,
@@ -989,7 +1036,7 @@ async def get_sku_analysis(
             for s in (row.specs_json or [])
             if isinstance(s, dict) and s.get("label") and s.get("value")
         ],
-        affiliate_url=_decorate_affiliate_url(row.url, row.platform, pub_id, best_camps, "deepdive"),
+        affiliate_url=tracked_deep.get("sku", ""),
         poll_mode=row.poll_mode,
         pack_quantity=row.pack_quantity,
         unit_label=row.unit_label,
@@ -1645,9 +1692,30 @@ async def resolve_discover_url(
     plat_label = _PLATFORM_DISPLAY_LABELS.get(plat, plat.value)
     slug_title = extract_product_slug_query(resolved_url)
 
+    settings = get_settings()
     pub_id, best_camps = await _load_aff_context(session)
     active_vouchers = await load_active_vouchers_for_platforms(session, [plat.value])
-    aff_url = _decorate_affiliate_url(clean_url, plat.value, pub_id, best_camps, "url_lookup")
+    resolve_spec = _build_tracked_click_spec(
+        key="resolve",
+        target_url=clean_url,
+        platform=plat.value,
+        pub_id=pub_id,
+        best_camps=best_camps,
+        source_channel="url_lookup",
+        medium="url_lookup",
+        title=slug_title or clean_url,
+    )
+    tracked_resolve = (
+        await _batch_tracked_affiliate_urls(
+            session,
+            [resolve_spec],
+            public_base_url=settings.public_base_url,
+            absolute_required=False,
+        )
+        if resolve_spec
+        else {}
+    )
+    aff_url = tracked_resolve.get("resolve", "")
 
     # 1) Check existing active watchlist SKU first
     if platform_item_id:
@@ -1814,7 +1882,6 @@ async def resolve_discover_url(
 
     # 3) Official Shopee API lookup only (GraphQL productOfferV2 or AccessTrade /v1/datafeeds)
     if plat == Platform.SHOPEE and platform_item_id:
-        settings = get_settings()
         api_item: dict | None = None
         if settings.shopee_direct_configured:
             gql_res = await fetch_shopee_offer_by_item(
@@ -1823,26 +1890,59 @@ async def resolve_discover_url(
                 platform_item_id,
             )
             if gql_res and gql_res.get("product_name") and (gql_res.get("price_min_vnd") or 0) > 0:
+                offer_link = str(gql_res.get("offer_link") or "").strip()
+                tracked_api_url = aff_url
+                if offer_link and resolve_spec is not None:
+                    override_spec = {
+                        **resolve_spec,
+                        "title": str(gql_res["product_name"])[:512],
+                        "affiliate_url": offer_link[:1536],
+                        "short_link": offer_link[:512],
+                        "tracking_mode": "shopee_direct_xtra_graphql",
+                    }
+                    tracked_override = await _batch_tracked_affiliate_urls(
+                        session,
+                        [override_spec],
+                        public_base_url=settings.public_base_url,
+                        absolute_required=False,
+                    )
+                    tracked_api_url = tracked_override.get("resolve", aff_url)
                 api_item = {
                     "title": str(gql_res["product_name"]),
                     "shop_name": str(gql_res.get("shop_name") or "Shopee"),
                     "thumbnail_url": str(gql_res.get("image_url") or ""),
                     "selling_price_vnd": int(gql_res["price_min_vnd"]),
                     "original_price_vnd": int(gql_res["price_min_vnd"]),
-                    "affiliate_url": str(gql_res.get("offer_link") or "") or aff_url,
+                    "affiliate_url": tracked_api_url,
                 }
         elif settings.accesstrade_api_key.strip():
             at_res = await fetch_accesstrade_shopee_datafeed_item(
                 settings.accesstrade_api_key, platform_item_id
             )
             if at_res and at_res.get("title") and (at_res.get("selling_price_vnd") or 0) > 0:
+                at_link = str(at_res.get("aff_link") or "").strip()
+                tracked_api_url = aff_url
+                if at_link and resolve_spec is not None:
+                    override_spec = {
+                        **resolve_spec,
+                        "title": str(at_res["title"])[:512],
+                        "affiliate_url": at_link[:1536],
+                        "tracking_mode": "accesstrade_datafeed",
+                    }
+                    tracked_override = await _batch_tracked_affiliate_urls(
+                        session,
+                        [override_spec],
+                        public_base_url=settings.public_base_url,
+                        absolute_required=False,
+                    )
+                    tracked_api_url = tracked_override.get("resolve", aff_url)
                 api_item = {
                     "title": str(at_res["title"]),
                     "shop_name": "Shopee",
                     "thumbnail_url": str(at_res.get("thumbnail_url") or ""),
                     "selling_price_vnd": int(at_res["selling_price_vnd"]),
                     "original_price_vnd": int(at_res.get("original_price_vnd") or at_res["selling_price_vnd"]),
-                    "affiliate_url": str(at_res.get("aff_link") or "") or aff_url,
+                    "affiliate_url": tracked_api_url,
                 }
 
         if api_item is not None:
@@ -2577,9 +2677,6 @@ async def compare_live_across_platforms(
 
         for it in relevant_items:
             schema_it = _to_discovered_item_schema(it, tracked_keys)
-            schema_it.affiliate_url = _decorate_affiliate_url(
-                schema_it.url, schema_it.platform.value, pub_id, best_camps, "compare"
-            )
             matched_dicts, best_cash = match_vouchers_for_product(
                 schema_it.platform.value,
                 schema_it.shop_name,
@@ -2598,11 +2695,47 @@ async def compare_live_across_platforms(
                     schema_it.unit_price_vnd = round(eff / schema_it.pack_quantity)
             all_items.append(schema_it)
 
-    for sum_obj in summaries:
-        sum_obj.vault_voucher_count = vault_counts.get(sum_obj.platform.value, 0)
-        decorated_search = _decorate_affiliate_url(
-            sum_obj.search_url, sum_obj.platform.value, pub_id, best_camps, "compare_search"
+    settings = get_settings()
+    compare_specs: list[dict] = []
+    for idx, schema_it in enumerate(all_items):
+        spec = _build_tracked_click_spec(
+            key=f"item:{idx}",
+            target_url=schema_it.url,
+            platform=schema_it.platform.value,
+            pub_id=pub_id,
+            best_camps=best_camps,
+            source_channel="compare",
+            medium="compare",
+            title=schema_it.title,
         )
+        if spec is not None:
+            compare_specs.append(spec)
+    for idx, sum_obj in enumerate(summaries):
+        if sum_obj.search_url:
+            spec = _build_tracked_click_spec(
+                key=f"sum:{idx}",
+                target_url=sum_obj.search_url,
+                platform=sum_obj.platform.value,
+                pub_id=pub_id,
+                best_camps=best_camps,
+                source_channel="compare_search",
+                medium="compare_search",
+                title=f"Tìm {cleaned} trên {sum_obj.label}",
+            )
+            if spec is not None:
+                compare_specs.append(spec)
+    tracked_cmp = await _batch_tracked_affiliate_urls(
+        session,
+        compare_specs,
+        public_base_url=settings.public_base_url,
+        absolute_required=False,
+    )
+    for idx, schema_it in enumerate(all_items):
+        schema_it.affiliate_url = tracked_cmp.get(f"item:{idx}", "")
+
+    for idx, sum_obj in enumerate(summaries):
+        sum_obj.vault_voucher_count = vault_counts.get(sum_obj.platform.value, 0)
+        decorated_search = tracked_cmp.get(f"sum:{idx}", "")
         if decorated_search:
             sum_obj.search_url = decorated_search
         plat_eff = sorted(
@@ -2909,6 +3042,113 @@ def _decorate_affiliate_url(
         utm_campaign=utm_campaign or platform,
         utm_content=utm_content,
     )
+
+
+def _tracked_outbound_url(
+    public_base_url: str,
+    click_row: AffiliateClick,
+    *,
+    absolute_required: bool = False,
+) -> str:
+    go_path = f"/go/{click_row.click_code}"
+    if absolute_required:
+        return resolve_tracked_buy_link(
+            public_base_url,
+            tracked_go_path=go_path,
+            short_link=click_row.short_link,
+            affiliate_url=click_row.affiliate_url,
+        )
+    base = (public_base_url or "").strip().rstrip("/")
+    if base.lower().startswith(("http://", "https://")):
+        return f"{base}{go_path}"
+    return go_path
+
+
+def _build_tracked_click_spec(
+    *,
+    key: str,
+    target_url: str,
+    platform: str,
+    pub_id: str,
+    best_camps: dict[str, object],
+    source_channel: str,
+    medium: str = "",
+    experiment_group: str = "organic",
+    title: str = "",
+    utm_campaign: str = "",
+    utm_content: str = "",
+    voucher_code: str = "",
+) -> dict | None:
+    clean_target = (target_url or "").strip()
+    if not clean_target:
+        return None
+    clean_plat = (platform or "").strip()[:32] or "other"
+    clean_pub = (pub_id or "").strip()
+    camp = best_camps.get(clean_plat)
+    has_camp = bool(camp is not None and str(getattr(camp, "campaign_id", "") or "").strip())
+    raw_aff = _decorate_affiliate_url(
+        clean_target,
+        clean_plat,
+        clean_pub,
+        best_camps,
+        medium or source_channel,
+        utm_campaign=utm_campaign,
+        utm_content=utm_content,
+    )
+    if clean_pub and has_camp:
+        tracking_mode = "accesstrade_approved_deeplink"
+    elif clean_pub:
+        tracking_mode = "accesstrade_deeplink"
+    else:
+        tracking_mode = "direct_unmonetized"
+    ch_clean = (source_channel or "web").strip()[:32] or "web"
+    exp_clean = (experiment_group or "organic").strip()[:64] or "organic"
+    return {
+        "key": key,
+        "platform": clean_plat,
+        "source_channel": ch_clean,
+        "experiment_group": exp_clean,
+        "title": (title or "").strip()[:512],
+        "target_url": clean_target,
+        "affiliate_url": (raw_aff or clean_target)[:1536],
+        "short_link": "",
+        "tracking_mode": tracking_mode,
+        "voucher_code": (voucher_code or "").strip()[:64],
+        "utm_campaign": (utm_campaign or clean_plat).strip()[:128],
+    }
+
+
+async def _batch_tracked_affiliate_urls(
+    session: AsyncSession,
+    items_specs: list[dict],
+    *,
+    public_base_url: str,
+    absolute_required: bool = False,
+) -> dict[str, str]:
+    valid_specs = [s for s in items_specs if s and str(s.get("target_url") or "").strip()]
+    if not valid_specs:
+        return {}
+    code_by_key = {
+        str(s["key"]): compute_deterministic_click_code(
+            str(s.get("platform") or "").strip()[:32] or "other",
+            str(s.get("source_channel") or "web").strip()[:32] or "web",
+            str(s.get("experiment_group") or "organic").strip()[:64] or "organic",
+            str(s.get("target_url") or "").strip(),
+        )
+        for s in valid_specs
+    }
+    rows_by_code = await batch_get_or_create_affiliate_clicks(session, valid_specs)
+    if session.info.pop("_aff_clicks_dirty", False):
+        await session.commit()
+    return {
+        key: _tracked_outbound_url(
+            public_base_url,
+            rows_by_code[code],
+            absolute_required=absolute_required,
+        )
+        for key, code in code_by_key.items()
+        if code in rows_by_code
+    }
 
 
 def _mask_pub_id(pub_id: str) -> str:
@@ -3261,18 +3501,6 @@ async def preview_affiliate_broadcast(
             )
             if not is_genuine and not is_tech_audit_fallback:
                 continue
-            buy_link = (
-                _decorate_affiliate_url(
-                    summary.url,
-                    plat_str,
-                    pub_id,
-                    best_camps,
-                    "broadcast",
-                    utm_campaign=exp_group,
-                    utm_content=exp_group,
-                )
-                or summary.url
-            )
             scored_candidates.append(
                 (
                     1 if is_approved_plat else 0,
@@ -3283,13 +3511,65 @@ async def preview_affiliate_broadcast(
                         "title": summary.title,
                         "effective_price_vnd": summary.effective_public_price_vnd,
                         "delta_pct": summary.delta_vs_old_pct,
-                        "buy_link": buy_link,
+                        "buy_link": summary.url,
                         "url": summary.url,
                     },
                 )
             )
         scored_candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
         genuine_deals = [item[3] for item in scored_candidates[: payload.deal_limit]]
+
+    _home_urls = {
+        "shopee": "https://shopee.vn",
+        "tiki": "https://tiki.vn",
+        "lazada": "https://www.lazada.vn",
+        "tiktok_shop": "https://shop.tiktok.com",
+        "cellphones": "https://cellphones.com.vn",
+        "fptshop": "https://fptshop.com.vn",
+        "tgdd": "https://www.thegioididong.com",
+    }
+    bcast_specs: list[dict] = []
+    for idx, deal in enumerate(genuine_deals):
+        spec = _build_tracked_click_spec(
+            key=f"deal:{idx}",
+            target_url=deal["url"],
+            platform=deal["platform"],
+            pub_id=pub_id,
+            best_camps=best_camps,
+            source_channel="broadcast",
+            medium="broadcast",
+            experiment_group=exp_group,
+            title=deal["title"],
+            utm_campaign=exp_group,
+            utm_content=exp_group,
+        )
+        if spec is not None:
+            bcast_specs.append(spec)
+    if exp_group != "exp_voucher_plain":
+        for p, u in _home_urls.items():
+            spec = _build_tracked_click_spec(
+                key=f"home:{p}",
+                target_url=u,
+                platform=p,
+                pub_id=pub_id,
+                best_camps=best_camps,
+                source_channel="broadcast_voucher",
+                medium="broadcast_voucher",
+                experiment_group=exp_group,
+                title=f"Kho mã {p.upper()}",
+                utm_campaign=exp_group,
+                utm_content=exp_group,
+            )
+            if spec is not None:
+                bcast_specs.append(spec)
+    tracked_bcast = await _batch_tracked_affiliate_urls(
+        session,
+        bcast_specs,
+        public_base_url=settings.public_base_url,
+        absolute_required=True,
+    )
+    for idx, deal in enumerate(genuine_deals):
+        deal["buy_link"] = tracked_bcast.get(f"deal:{idx}") or deal["url"]
 
     if exp_group == "exp_voucher_plain":
         plain_text = format_voucher_roundup_post(vouchers, genuine_deals, heading=payload.heading)
@@ -3303,28 +3583,8 @@ async def preview_affiliate_broadcast(
             deal_count=len(genuine_deals),
         )
 
-    _home_urls = {
-        "shopee": "https://shopee.vn",
-        "tiki": "https://tiki.vn",
-        "lazada": "https://www.lazada.vn",
-        "tiktok_shop": "https://shop.tiktok.com",
-        "cellphones": "https://cellphones.com.vn",
-        "fptshop": "https://fptshop.com.vn",
-        "tgdd": "https://www.thegioididong.com",
-    }
     fallback_links = {
-        p: (
-            _decorate_affiliate_url(
-                u,
-                p,
-                pub_id,
-                best_camps,
-                "broadcast_voucher",
-                utm_campaign=exp_group,
-                utm_content=exp_group,
-            )
-            or u
-        )
+        p: (tracked_bcast.get(f"home:{p}") or u)
         for p, u in _home_urls.items()
     }
     default_head = (
@@ -3588,18 +3848,6 @@ async def public_ssr_tools_hub(
         is_approved = plat_str in best_camps or (
             plat_str == "shopee" and settings.shopee_direct_configured
         )
-        buy_url = (
-            _decorate_affiliate_url(
-                item.url,
-                plat_str,
-                pub_id,
-                best_camps,
-                "ssr_tools",
-                utm_campaign="exp_opp04_tech_cpa",
-                utm_content="exp_opp04_tech_cpa",
-            )
-            or item.url
-        )
         verdict_rank = (
             2
             if item.verdict.value in ("GENUINE_DEEP_DEAL", "GENUINE_MODEST_DEAL")
@@ -3620,17 +3868,47 @@ async def public_ssr_tools_hub(
                     "delta_pct": item.delta_vs_old_pct,
                     "verdict": item.verdict.value,
                     "campaign_approved": is_approved,
-                    "buy_url": buy_url,
+                    "buy_url": item.url,
                     "url": item.url,
                 },
             )
         )
 
     scored_tech.sort(key=lambda t: (t[0], t[1], t[2]), reverse=True)
+    top_tech_deals = [t[3] for t in scored_tech[:18]]
+    tech_specs = [
+        spec
+        for idx, d in enumerate(top_tech_deals)
+        if (
+            spec := _build_tracked_click_spec(
+                key=f"tech:{idx}",
+                target_url=d["url"],
+                platform=d["platform"],
+                pub_id=pub_id,
+                best_camps=best_camps,
+                source_channel="ssr_tools",
+                medium="ssr_tools",
+                experiment_group="exp_opp04_tech_cpa",
+                title=d["title"],
+                utm_campaign="exp_opp04_tech_cpa",
+                utm_content="exp_opp04_tech_cpa",
+            )
+        )
+        is not None
+    ]
+    tracked_tech = await _batch_tracked_affiliate_urls(
+        session,
+        tech_specs,
+        public_base_url=settings.public_base_url,
+        absolute_required=False,
+    )
+    for idx, d in enumerate(top_tech_deals):
+        d["buy_url"] = tracked_tech.get(f"tech:{idx}") or d["url"]
+
     opp05_offers = await ensure_approved_opp05_offers(session, settings.accesstrade_pub_id)
     html_doc = render_public_tools_hub_html(
         base_url=base_url,
-        tech_deals=[t[3] for t in scored_tech[:18]],
+        tech_deals=top_tech_deals,
         opp05_offers=opp05_offers,
         telegram_channel=settings.telegram_chat_id or "@affconsole",
         calc_params={
@@ -3664,20 +3942,35 @@ async def public_ssr_deal_detail(
     sku_detail = detail_resp.model_dump(mode="json")
 
     pub_id, best_camps = await _load_aff_context(session)
-    for q in sku_detail.get("cross_shop_quotes") or []:
-        q["buy_url"] = (
-            _decorate_affiliate_url(
-                str(q.get("url") or ""),
-                str(q.get("platform") or ""),
-                pub_id,
-                best_camps,
-                "ssr_deal_cross",
+    cross_quotes = sku_detail.get("cross_shop_quotes") or []
+    cross_specs = [
+        spec
+        for idx, q in enumerate(cross_quotes)
+        if (
+            spec := _build_tracked_click_spec(
+                key=f"cross:{idx}",
+                target_url=str(q.get("url") or ""),
+                platform=str(q.get("platform") or ""),
+                pub_id=pub_id,
+                best_camps=best_camps,
+                source_channel="ssr_deal_cross",
+                medium="ssr_deal_cross",
+                experiment_group="exp_opp04_tech_cpa",
+                title=str(q.get("title") or (sku_detail.get("sku_info") or {}).get("title") or ""),
                 utm_campaign="exp_opp04_tech_cpa",
                 utm_content="exp_opp04_tech_cpa",
             )
-            or q.get("url")
-            or "#"
         )
+        is not None
+    ]
+    tracked_cross = await _batch_tracked_affiliate_urls(
+        session,
+        cross_specs,
+        public_base_url=settings.public_base_url,
+        absolute_required=False,
+    )
+    for idx, q in enumerate(cross_quotes):
+        q["buy_url"] = tracked_cross.get(f"cross:{idx}") or q.get("url") or "#"
 
     opp05_offers = await ensure_approved_opp05_offers(session, settings.accesstrade_pub_id)
     html_doc = render_public_deal_detail_html(
