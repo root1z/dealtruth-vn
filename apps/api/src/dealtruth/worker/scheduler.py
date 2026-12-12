@@ -27,6 +27,7 @@ from dealtruth.db.repository import (
     load_sku_observations,
     record_dead_letter,
     record_observation_interval,
+    resolve_approved_voucher_platforms,
     save_alert_event,
     select_diverse_vouchers_for_roundup,
     upsert_affiliate_campaigns,
@@ -348,7 +349,10 @@ async def _golden_hour_broadcast_job(session_factory: async_sessionmaker[AsyncSe
         return
     try:
         async with session_factory() as s:
-            vouchers = await select_diverse_vouchers_for_roundup(s, limit=6, max_per_shop=1)
+            approved_plats = await resolve_approved_voucher_platforms(s, cfg)
+            vouchers = await select_diverse_vouchers_for_roundup(
+                s, limit=6, max_per_shop=1, allowed_platforms=approved_plats
+            )
         if not vouchers:
             return
         head = "SĂN MÃ KHUNG GIỜ VÀNG — DEALTRUTH VN"

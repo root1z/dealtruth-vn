@@ -968,3 +968,145 @@ def test_p0_4_has_major_marketplace_approved_excludes_tiktok_web_only(
             assert audit2["shopee_direct_approved"] is True
     finally:
         get_settings.cache_clear()
+
+
+def test_p0_2_golden_hour_broadcast_job_gates_unapproved_vouchers(
+    tmp_path, monkeypatch
+) -> None:
+    from dealtruth.worker import scheduler as sched_mod
+
+    monkeypatch.setenv("TELEGRAM_AUTO_BROADCAST", "true")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123456:fake-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "@dealtruth_test")
+    monkeypatch.setenv("SHOPEE_AFF_APP_ID", "")
+    monkeypatch.setenv("SHOPEE_AFF_SECRET", "")
+    get_settings.cache_clear()
+
+    sent_calls: list[dict] = []
+
+    async def fake_send_telegram_photo(
+        bot_token: str,
+        chat_id: str,
+        photo_bytes: bytes,
+        caption: str = "",
+        *,
+        parse_mode: str | None = "HTML",
+        reply_markup: dict | None = None,
+        client=None,
+    ) -> bool:
+        sent_calls.append(
+            {
+                "bot_token": bot_token,
+                "chat_id": chat_id,
+                "photo_len": len(photo_bytes),
+                "caption": caption,
+                "reply_markup": reply_markup,
+            }
+        )
+        return True
+
+    monkeypatch.setattr(sched_mod, "send_telegram_photo", fake_send_telegram_photo)
+
+    try:
+        with _make_client(tmp_path, "p0_2_golden_hour.db") as client:
+            sf = client.app.state.session_factory
+            future = (datetime.now(UTC) + timedelta(days=10)).date().isoformat()
+            now_utc = datetime.now(UTC)
+
+            async def _seed_unapproved_only() -> None:
+                async with sf() as s:
+                    s.add_all(
+                        [
+                            VoucherOffer(
+                                external_id="gh-shp-150k",
+                                source="accesstrade",
+                                platform="shopee",
+                                scope="shop_public",
+                                shop_name="Sony Official Store",
+                                shop_name_norm="sony official store",
+                                coupon_code="SHP150K",
+                                title="[Sony Official Store] Giảm 150.000đ",
+                                discount_type="fixed_vnd",
+                                discount_value=150_000.0,
+                                max_discount_vnd=150_000,
+                                min_spend_vnd=1_000_000,
+                                category_hint="tech_appliance",
+                                link="https://shopee.vn",
+                                aff_link="",
+                                end_time=future,
+                                active=True,
+                                synced_at=now_utc,
+                            ),
+                            VoucherOffer(
+                                external_id="gh-tiki-100k",
+                                source="accesstrade",
+                                platform="tiki",
+                                scope="shop_public",
+                                shop_name="Tiki Trading",
+                                shop_name_norm="tiki trading",
+                                coupon_code="TIKI100K",
+                                title="[Tiki Trading] Giảm 100.000đ",
+                                discount_type="fixed_vnd",
+                                discount_value=100_000.0,
+                                max_discount_vnd=100_000,
+                                min_spend_vnd=500_000,
+                                category_hint="tech_appliance",
+                                link="https://tiki.vn",
+                                aff_link="",
+                                end_time=future,
+                                active=True,
+                                synced_at=now_utc,
+                            ),
+                        ]
+                    )
+                    await s.commit()
+
+            asyncio.run(_seed_unapproved_only())
+            asyncio.run(sched_mod._golden_hour_broadcast_job(sf))
+            assert sent_calls == []
+
+            async def _approve_cellphones_only() -> None:
+                async with sf() as s:
+                    s.add(
+                        AffiliateCampaign(
+                            campaign_id="6259155740535091857",
+                            merchant="cellphones_cps",
+                            platform="cellphones",
+                            name="CellphoneS",
+                            domain="https://cellphones.com.vn/",
+                            approval="successful",
+                        )
+                    )
+                    s.add(
+                        VoucherOffer(
+                            external_id="gh-cps-200k",
+                            source="accesstrade",
+                            platform="cellphones",
+                            scope="platform_public",
+                            shop_name="CellphoneS",
+                            shop_name_norm="cellphones",
+                            coupon_code="CPS200K",
+                            title="[CellphoneS] Giảm 200.000đ",
+                            discount_type="fixed_vnd",
+                            discount_value=200_000.0,
+                            max_discount_vnd=200_000,
+                            min_spend_vnd=1_000_000,
+                            category_hint="tech_appliance",
+                            link="https://cellphones.com.vn",
+                            aff_link="",
+                            end_time=future,
+                            active=True,
+                            synced_at=now_utc,
+                        )
+                    )
+                    await s.commit()
+
+            asyncio.run(_approve_cellphones_only())
+            asyncio.run(sched_mod._golden_hour_broadcast_job(sf))
+            assert len(sent_calls) == 1
+            caption = sent_calls[0]["caption"]
+            assert "CPS200K" in caption
+            assert "SHP150K" not in caption
+            assert "TIKI100K" not in caption
+    finally:
+        get_settings.cache_clear()
