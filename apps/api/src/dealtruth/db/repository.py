@@ -1177,6 +1177,17 @@ def _is_vn_golden_hour(now_utc: datetime | None = None) -> bool:
     return vn_dt.hour in {0, 8, 9, 11, 12, 19, 20, 23}
 
 
+_TRACKING_MODE_RANK: dict[str, int] = {
+    "direct_unmonetized": 0,
+    "accesstrade_deeplink_fallback": 1,
+    "accesstrade_deeplink": 1,
+    "accesstrade_approved_deeplink": 2,
+    "accesstrade_datafeed": 3,
+    "accesstrade_approved_shortlink": 4,
+    "shopee_direct_xtra_graphql": 5,
+}
+
+
 def compute_deterministic_click_code(
     platform: str,
     source_channel: str,
@@ -1203,9 +1214,9 @@ async def batch_get_or_create_affiliate_clicks(
         target_clean = str(spec.get("target_url") or "").strip()
         if not target_clean:
             continue
-        plat_clean = str(spec.get("platform") or "").strip()[:32] or "other"
-        ch_clean = str(spec.get("source_channel") or "web").strip()[:32] or "web"
-        exp_clean = str(spec.get("experiment_group") or "organic").strip()[:64] or "organic"
+        plat_clean = str(spec.get("platform") or "").strip()[:32].strip() or "other"
+        ch_clean = str(spec.get("source_channel") or "web").strip()[:32].strip() or "web"
+        exp_clean = str(spec.get("experiment_group") or "organic").strip()[:64].strip() or "organic"
         code = compute_deterministic_click_code(plat_clean, ch_clean, exp_clean, target_clean)
         if code in by_code:
             continue
@@ -1243,12 +1254,18 @@ async def batch_get_or_create_affiliate_clicks(
     for code, row in result_map.items():
         spec = by_code[code]
         new_aff = spec["affiliate_url"]
-        is_downgrade = spec["tracking_mode"] == "direct_unmonetized" and row.tracking_mode != "direct_unmonetized"
-        if new_aff and new_aff != row.affiliate_url and not is_downgrade:
-            row.affiliate_url = new_aff
+        new_rank = _TRACKING_MODE_RANK.get(spec["tracking_mode"], 0)
+        cur_rank = _TRACKING_MODE_RANK.get(row.tracking_mode, 0)
+        if new_rank > cur_rank or (new_rank == cur_rank and new_aff and new_aff != row.affiliate_url):
+            if new_aff:
+                row.affiliate_url = new_aff
             row.tracking_mode = spec["tracking_mode"]
-            if spec["short_link"] and spec["short_link"] != row.short_link:
+            if spec["short_link"]:
                 row.short_link = spec["short_link"]
+            elif new_rank > cur_rank and row.short_link:
+                row.short_link = ""
+            if spec["title"] and not row.title:
+                row.title = spec["title"]
             modified = True
 
     if modified:

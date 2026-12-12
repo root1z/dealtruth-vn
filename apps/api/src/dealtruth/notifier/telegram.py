@@ -516,90 +516,14 @@ def _parse_vnd_arg(raw: str, default_vnd: int = 18_990_000) -> int:
     return default_vnd
 
 
-async def _batch_bot_tracked_links(
-    session,
-    settings,
-    items: list[dict],
-    best_camps: dict[str, object],
-    pub_id: str,
-    *,
-    experiment_group: str,
-) -> dict[str, str]:
-    from dealtruth.adapters.affiliate import build_deeplink_url, resolve_tracked_buy_link
-    from dealtruth.db.repository import (
-        batch_get_or_create_affiliate_clicks,
-        compute_deterministic_click_code,
-    )
-
-    specs: list[dict] = []
-    code_by_key: dict[str, str] = {}
-    for idx, item in enumerate(items):
-        target_url = str(item.get("url") or "").strip()
-        if not target_url:
-            continue
-        plat = str(item.get("platform") or "").strip()[:32] or "other"
-        camp = best_camps.get(plat)
-        cid = str(getattr(camp, "campaign_id", "") or "").strip()
-        raw_aff = (
-            build_deeplink_url(
-                target_url,
-                pub_id,
-                campaign_id=cid,
-                utm_source="dealtruth",
-                utm_medium="telegram_bot",
-                utm_campaign=experiment_group,
-                utm_content=experiment_group,
-            )
-            if pub_id
-            else target_url
-        )
-        mode = (
-            "accesstrade_approved_deeplink"
-            if (pub_id and cid)
-            else ("accesstrade_deeplink" if pub_id else "direct_unmonetized")
-        )
-        key = str(item.get("key") or idx)
-        code_by_key[key] = compute_deterministic_click_code(
-            plat, "telegram_bot", experiment_group, target_url
-        )
-        specs.append(
-            {
-                "platform": plat,
-                "source_channel": "telegram_bot",
-                "experiment_group": experiment_group,
-                "title": str(item.get("title") or "")[:512],
-                "target_url": target_url,
-                "affiliate_url": raw_aff,
-                "short_link": "",
-                "tracking_mode": mode,
-                "voucher_code": str(item.get("voucher_code") or "")[:64],
-                "utm_campaign": experiment_group,
-            }
-        )
-
-    if not specs:
-        return {}
-    rows_by_code = await batch_get_or_create_affiliate_clicks(session, specs)
-    if session.info.pop("_aff_clicks_dirty", False):
-        await session.commit()
-
-    out: dict[str, str] = {}
-    for key, code in code_by_key.items():
-        row = rows_by_code.get(code)
-        if row is not None:
-            out[key] = resolve_tracked_buy_link(
-                settings.public_base_url,
-                tracked_go_path=f"/go/{row.click_code}",
-                short_link=row.short_link,
-                affiliate_url=row.affiliate_url,
-            )
-    return out
-
-
 async def _build_bot_tech_radar_lines(session, settings, limit: int = 5) -> list[dict]:
     from sqlalchemy import select
 
-    from dealtruth.adapters.affiliate import select_best_campaigns_by_platform
+    from dealtruth.adapters.affiliate import (
+        batch_tracked_affiliate_urls,
+        build_tracked_click_spec,
+        select_best_campaigns_by_platform,
+    )
     from dealtruth.db.repository import (
         discover_accesstrade_pub_id,
         load_approved_campaigns,
@@ -662,13 +586,31 @@ async def _build_bot_tech_radar_lines(session, settings, limit: int = 5) -> list
     scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
     picks = [item[2] for item in scored[:limit]]
     if picks:
-        tracked = await _batch_bot_tracked_links(
+        specs = [
+            spec
+            for idx, d in enumerate(picks)
+            if (
+                spec := build_tracked_click_spec(
+                    key=str(idx),
+                    target_url=d["url"],
+                    platform=d["platform"],
+                    pub_id=pub_id,
+                    best_camps=best_camps,
+                    source_channel="telegram_bot",
+                    medium="telegram_bot",
+                    experiment_group="exp_opp04_tech_cpa",
+                    title=d["title"],
+                    utm_campaign="exp_opp04_tech_cpa",
+                    utm_content="exp_opp04_tech_cpa",
+                )
+            )
+            is not None
+        ]
+        tracked = await batch_tracked_affiliate_urls(
             session,
-            settings,
-            [{"key": str(idx), **d} for idx, d in enumerate(picks)],
-            best_camps,
-            pub_id,
-            experiment_group="exp_opp04_tech_cpa",
+            specs,
+            public_base_url=settings.public_base_url,
+            absolute_required=True,
         )
         for idx, d in enumerate(picks):
             d["buy_link"] = tracked.get(str(idx)) or d["url"]
@@ -679,6 +621,8 @@ async def handle_telegram_bot_text(text: str, session, settings) -> str:
     """Process incoming Telegram message (/start, /ma, /tim, /congnghe, /tragop, or pasted marketplace URL)."""
     from dealtruth.adapters.accesstrade import match_vouchers_for_product
     from dealtruth.adapters.affiliate import (
+        batch_tracked_affiliate_urls,
+        build_tracked_click_spec,
         convert_product_link_core,
         resolve_tracked_buy_link,
         select_best_campaigns_by_platform,
@@ -791,13 +735,32 @@ async def handle_telegram_bot_text(text: str, session, settings) -> str:
             )
         candidates.sort(key=lambda x: x[0])
         top_entries = [entry for _, entry in candidates[:4]]
-        tracked = await _batch_bot_tracked_links(
+        tim_specs = [
+            spec
+            for idx, entry in enumerate(top_entries)
+            if (
+                spec := build_tracked_click_spec(
+                    key=str(idx),
+                    target_url=entry["url"],
+                    platform=entry["platform"],
+                    pub_id=pub_id,
+                    best_camps=best_camps,
+                    source_channel="telegram_bot",
+                    medium="telegram_bot",
+                    experiment_group="exp_bot_tim",
+                    title=entry["title"],
+                    utm_campaign="exp_bot_tim",
+                    utm_content="exp_bot_tim",
+                    voucher_code=entry["voucher_code"],
+                )
+            )
+            is not None
+        ]
+        tracked = await batch_tracked_affiliate_urls(
             session,
-            settings,
-            [{"key": str(idx), **entry} for idx, entry in enumerate(top_entries)],
-            best_camps,
-            pub_id,
-            experiment_group="exp_bot_tim",
+            tim_specs,
+            public_base_url=settings.public_base_url,
+            absolute_required=True,
         )
         lines = [
             f"- [{entry['platform'].upper()}] {entry['title']}\n"

@@ -425,10 +425,220 @@ def test_p0_1_telegram_congnghe_and_tim_use_tracked_go_when_public_base_url_set(
             assert "https://dealtruth.vn/go/" in reply_tim
             assert "go.isclix.com" not in reply_tim
 
-            bot_clicks = [c for c in clicks if c.source_channel == "telegram_bot"]
-            assert len(bot_clicks) >= 2
-            assert any(c.experiment_group == "exp_opp04_tech_cpa" for c in bot_clicks)
-            assert any(c.experiment_group == "exp_bot_tim" for c in bot_clicks)
-            assert all("go.isclix.com/deep_link/5072843838151560533" in c.affiliate_url for c in bot_clicks)
+            all_clicks = [c for c in clicks if c.source_channel == "telegram_bot"]
+            assert len(all_clicks) >= 2
+            assert any(c.experiment_group == "exp_opp04_tech_cpa" for c in all_clicks)
+            assert any(c.experiment_group == "exp_bot_tim" for c in all_clicks)
+            assert all("go.isclix.com/deep_link/5072843838151560533" in c.affiliate_url for c in all_clicks)
+    finally:
+        get_settings.cache_clear()
+
+
+def test_p0_1_resolve_url_shopee_graphql_and_datafeed_do_not_downgrade(
+    tmp_path, monkeypatch
+) -> None:
+    from dealtruth.db.repository import batch_get_or_create_affiliate_clicks
+
+    monkeypatch.setenv("ACCESSTRADE_PUB_ID", "5072843838151560533")
+    monkeypatch.setenv("SHOPEE_AFF_APP_ID", "shp-app")
+    monkeypatch.setenv("SHOPEE_AFF_SECRET", "shp-sec")
+    monkeypatch.setenv("ACCESSTRADE_API_KEY", "")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "")
+    get_settings.cache_clear()
+    routes.click_deduplicator.reset()
+
+    gql_enabled = True
+    datafeed_enabled = True
+
+    async def fake_resolve_commerce(url: str, client=None) -> str:
+        return url
+
+    async def fake_shopee_gql(app_id: str, secret: str, platform_item_id: str, client=None):
+        if not gql_enabled:
+            return None
+        return {
+            "item_id": "12920723865",
+            "shop_id": "277366270",
+            "product_name": "Bàn phím cơ Keychron K2",
+            "shop_name": "Keychron Official",
+            "price_min_vnd": 1_890_000,
+            "image_url": "",
+            "offer_link": "https://s.shopee.vn/affk2",
+        }
+
+    async def fake_at_datafeed(api_key: str, platform_item_id: str, client=None):
+        if not datafeed_enabled:
+            return None
+        return {
+            "title": "Chuột không dây Logitech MX",
+            "thumbnail_url": "",
+            "selling_price_vnd": 990_000,
+            "original_price_vnd": 1_290_000,
+            "aff_link": "https://go.isclix.com/deep_link/datafeed/222",
+        }
+
+    monkeypatch.setattr(routes, "resolve_commerce_url", fake_resolve_commerce)
+    monkeypatch.setattr(routes, "fetch_shopee_offer_by_item", fake_shopee_gql)
+    monkeypatch.setattr(routes, "fetch_accesstrade_shopee_datafeed_item", fake_at_datafeed)
+
+    try:
+        with _make_client(tmp_path, "p0_1_nondowngrade.db") as client:
+            async def _fetch_row(code: str) -> AffiliateClick | None:
+                async with client.app.state.session_factory() as s:
+                    return await s.scalar(
+                        select(AffiliateClick).where(AffiliateClick.click_code == code)
+                    )
+
+            # 1) Shopee GraphQL hit -> persists once (no eager double-write) with shopee_direct_xtra_graphql + short_link
+            batch_calls = 0
+            orig_batch = routes._batch_tracked_affiliate_urls
+
+            async def _spy_batch(*args, **kwargs):
+                nonlocal batch_calls
+                batch_calls += 1
+                return await orig_batch(*args, **kwargs)
+
+            monkeypatch.setattr(routes, "_batch_tracked_affiliate_urls", _spy_batch)
+            r1 = client.post(
+                "/api/v1/discover/resolve-url",
+                json={"url": "https://shopee.vn/product/277366270/12920723865"},
+            )
+            assert r1.status_code == 200
+            assert batch_calls == 1
+            monkeypatch.setattr(routes, "_batch_tracked_affiliate_urls", orig_batch)
+            go1 = r1.json()["affiliate_url"]
+            assert _GO_REL_RE.match(go1)
+            code1 = go1.removeprefix("/go/")
+            row1 = asyncio.run(_fetch_row(code1))
+            assert row1 is not None
+            assert row1.tracking_mode == "shopee_direct_xtra_graphql"
+            assert row1.short_link == "https://s.shopee.vn/affk2"
+            assert row1.affiliate_url == "https://s.shopee.vn/affk2"
+            assert row1.title == "Bàn phím cơ Keychron K2"
+
+            # 2) Repeat lookup when GraphQL temporarily returns None -> must NOT downgrade to accesstrade_deeplink
+            gql_enabled = False
+            r2 = client.post(
+                "/api/v1/discover/resolve-url",
+                json={"url": "https://shopee.vn/product/277366270/12920723865"},
+            )
+            assert r2.status_code == 200
+            assert r2.json()["affiliate_url"] == go1
+            row1_after = asyncio.run(_fetch_row(code1))
+            assert row1_after is not None
+            assert row1_after.tracking_mode == "shopee_direct_xtra_graphql"
+            assert row1_after.short_link == "https://s.shopee.vn/affk2"
+            assert row1_after.affiliate_url == "https://s.shopee.vn/affk2"
+            redir1 = client.head(go1, follow_redirects=False)
+            assert redir1.status_code == 302
+            assert redir1.headers["location"] == "https://s.shopee.vn/affk2"
+
+            # 3) AccessTrade datafeed hit -> persists accesstrade_datafeed; repeat failure must NOT downgrade
+            monkeypatch.setenv("SHOPEE_AFF_APP_ID", "")
+            monkeypatch.setenv("SHOPEE_AFF_SECRET", "")
+            monkeypatch.setenv("ACCESSTRADE_API_KEY", "dummy-at-key")
+            get_settings.cache_clear()
+
+            r3 = client.post(
+                "/api/v1/discover/resolve-url",
+                json={"url": "https://shopee.vn/product/111/222"},
+            )
+            assert r3.status_code == 200
+            go3 = r3.json()["affiliate_url"]
+            assert _GO_REL_RE.match(go3)
+            code3 = go3.removeprefix("/go/")
+            row3 = asyncio.run(_fetch_row(code3))
+            assert row3 is not None
+            assert row3.tracking_mode == "accesstrade_datafeed"
+            assert row3.affiliate_url == "https://go.isclix.com/deep_link/datafeed/222"
+
+            datafeed_enabled = False
+            r4 = client.post(
+                "/api/v1/discover/resolve-url",
+                json={"url": "https://shopee.vn/product/111/222"},
+            )
+            assert r4.status_code == 200
+            assert r4.json()["affiliate_url"] == go3
+            row3_after = asyncio.run(_fetch_row(code3))
+            assert row3_after is not None
+            assert row3_after.tracking_mode == "accesstrade_datafeed"
+            assert row3_after.affiliate_url == "https://go.isclix.com/deep_link/datafeed/222"
+
+            # 4) Verify full precedence ladder directly in repository upsert
+            async def _check_rank() -> None:
+                async with client.app.state.session_factory() as s:
+                    target = "https://shopee.vn/product/333/444"
+                    for mode, aff, short in [
+                        ("direct_unmonetized", target, ""),
+                        ("accesstrade_deeplink", "https://go.isclix.com/deep_link/pub?url=1", ""),
+                        ("accesstrade_approved_deeplink", "https://go.isclix.com/deep_link/pub/cid?url=1", ""),
+                        ("accesstrade_datafeed", "https://go.isclix.com/deep_link/df?url=1", ""),
+                        ("accesstrade_approved_shortlink", "https://go.isclix.com/deep_link/pub/cid?url=2", "https://shorten.asia/ok"),
+                        ("shopee_direct_xtra_graphql", "https://s.shopee.vn/xtra", "https://s.shopee.vn/xtra"),
+                    ]:
+                        res = await batch_get_or_create_affiliate_clicks(
+                            s,
+                            [
+                                {
+                                    "platform": "shopee",
+                                    "source_channel": "url_lookup",
+                                    "experiment_group": "organic",
+                                    "target_url": target,
+                                    "affiliate_url": aff,
+                                    "short_link": short,
+                                    "tracking_mode": mode,
+                                }
+                            ],
+                        )
+                        await s.commit()
+                        row = next(iter(res.values()))
+                        assert row.tracking_mode == mode
+
+                    # Attempt lower-priority modes against shopee_direct_xtra_graphql -> must remain unchanged
+                    res_low = await batch_get_or_create_affiliate_clicks(
+                        s,
+                        [
+                            {
+                                "platform": "shopee",
+                                "source_channel": "url_lookup",
+                                "experiment_group": "organic",
+                                "target_url": target,
+                                "affiliate_url": "https://go.isclix.com/deep_link/pub/cid?url=1",
+                                "short_link": "",
+                                "tracking_mode": "accesstrade_approved_shortlink",
+                            }
+                        ],
+                    )
+                    row_after = next(iter(res_low.values()))
+                    assert row_after.tracking_mode == "shopee_direct_xtra_graphql"
+                    assert row_after.affiliate_url == "https://s.shopee.vn/xtra"
+                    assert row_after.short_link == "https://s.shopee.vn/xtra"
+
+                    # Verify >64-char experiment_group normalizes consistently between spec builder & batch helper
+                    from dealtruth.adapters.affiliate import (
+                        batch_tracked_affiliate_urls,
+                        build_tracked_click_spec,
+                    )
+
+                    long_exp = "exp_" + ("x" * 70)
+                    long_spec = build_tracked_click_spec(
+                        key="long",
+                        target_url="https://shopee.vn/product/555/666",
+                        platform="shopee",
+                        pub_id="5072843838151560533",
+                        best_camps={},
+                        source_channel="telegram_bot",
+                        experiment_group=long_exp,
+                    )
+                    assert long_spec is not None and len(long_spec["experiment_group"]) == 64
+                    tracked_long = await batch_tracked_affiliate_urls(
+                        s,
+                        [long_spec],
+                        public_base_url="https://dealtruth.vn",
+                        absolute_required=True,
+                    )
+                    assert tracked_long["long"].startswith("https://dealtruth.vn/go/")
+
+            asyncio.run(_check_rank())
     finally:
         get_settings.cache_clear()

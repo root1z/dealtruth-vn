@@ -1004,3 +1004,158 @@ def resolve_tracked_buy_link(
         return f"{base}{go_path}"
     return (short_link or "").strip() or (affiliate_url or "").strip()
 
+
+def decorate_affiliate_url(
+    target_url: str,
+    platform: str,
+    pub_id: str,
+    best_camps: dict[str, object],
+    medium: str,
+    utm_campaign: str = "",
+    utm_content: str = "",
+) -> str:
+    """Build deterministic AccessTrade deep link URL for an outbound product or search target."""
+    if not pub_id or not target_url:
+        return ""
+    camp = best_camps.get(platform)
+    cid = str(getattr(camp, "campaign_id", "") or "")
+    return build_deeplink_url(
+        target_url,
+        pub_id,
+        campaign_id=cid,
+        utm_source="dealtruth",
+        utm_medium=medium,
+        utm_campaign=utm_campaign or platform,
+        utm_content=utm_content,
+    )
+
+
+def format_tracked_outbound_url(
+    public_base_url: str,
+    click_row,
+    *,
+    absolute_required: bool = False,
+) -> str:
+    """Format /go/{click_code} link (relative for Web/SSR, absolute for Telegram/broadcast)."""
+    go_path = f"/go/{click_row.click_code}"
+    if absolute_required:
+        return resolve_tracked_buy_link(
+            public_base_url,
+            tracked_go_path=go_path,
+            short_link=click_row.short_link,
+            affiliate_url=click_row.affiliate_url,
+        )
+    base = (public_base_url or "").strip().rstrip("/")
+    if base.lower().startswith(("http://", "https://")):
+        return f"{base}{go_path}"
+    return go_path
+
+
+def _normalize_click_identity(
+    platform: str,
+    source_channel: str,
+    experiment_group: str,
+    target_url: str,
+) -> tuple[str, str, str, str]:
+    return (
+        (platform or "").strip()[:32].strip() or "other",
+        (source_channel or "web").strip()[:32].strip() or "web",
+        (experiment_group or "organic").strip()[:64].strip() or "organic",
+        (target_url or "").strip(),
+    )
+
+
+def build_tracked_click_spec(
+    *,
+    key: str,
+    target_url: str,
+    platform: str,
+    pub_id: str,
+    best_camps: dict[str, object],
+    source_channel: str,
+    medium: str = "",
+    experiment_group: str = "organic",
+    title: str = "",
+    utm_campaign: str = "",
+    utm_content: str = "",
+    voucher_code: str = "",
+) -> dict | None:
+    """Build normalized click-tracking spec with underlying monetized URL and tracking_mode."""
+    plat_clean, ch_clean, exp_clean, target_clean = _normalize_click_identity(
+        platform, source_channel, experiment_group, target_url
+    )
+    if not target_clean:
+        return None
+    clean_pub = (pub_id or "").strip()
+    camp = best_camps.get(plat_clean)
+    has_camp = bool(camp is not None and str(getattr(camp, "campaign_id", "") or "").strip())
+    raw_aff = decorate_affiliate_url(
+        target_clean,
+        plat_clean,
+        clean_pub,
+        best_camps,
+        medium or ch_clean,
+        utm_campaign=utm_campaign,
+        utm_content=utm_content,
+    )
+    if clean_pub and has_camp:
+        tracking_mode = "accesstrade_approved_deeplink"
+    elif clean_pub:
+        tracking_mode = "accesstrade_deeplink"
+    else:
+        tracking_mode = "direct_unmonetized"
+    return {
+        "key": key,
+        "platform": plat_clean,
+        "source_channel": ch_clean,
+        "experiment_group": exp_clean,
+        "title": (title or "").strip()[:512],
+        "target_url": target_clean,
+        "affiliate_url": (raw_aff or target_clean)[:1536],
+        "short_link": "",
+        "tracking_mode": tracking_mode,
+        "voucher_code": (voucher_code or "").strip()[:64],
+        "utm_campaign": (utm_campaign or plat_clean).strip()[:128],
+    }
+
+
+async def batch_tracked_affiliate_urls(
+    session,
+    items_specs: list[dict],
+    *,
+    public_base_url: str,
+    absolute_required: bool = False,
+) -> dict[str, str]:
+    """Batch-persist deterministic AffiliateClick specs, commit once if dirty, and return tracked URLs."""
+    from dealtruth.db.repository import (
+        batch_get_or_create_affiliate_clicks,
+        compute_deterministic_click_code,
+    )
+
+    valid_specs = [s for s in items_specs if s and str(s.get("target_url") or "").strip()]
+    if not valid_specs:
+        return {}
+    code_by_key: dict[str, str] = {}
+    for spec in valid_specs:
+        plat_clean, ch_clean, exp_clean, target_clean = _normalize_click_identity(
+            str(spec.get("platform") or ""),
+            str(spec.get("source_channel") or "web"),
+            str(spec.get("experiment_group") or "organic"),
+            str(spec.get("target_url") or ""),
+        )
+        code_by_key[str(spec["key"])] = compute_deterministic_click_code(
+            plat_clean, ch_clean, exp_clean, target_clean
+        )
+    rows_by_code = await batch_get_or_create_affiliate_clicks(session, valid_specs)
+    if session.info.pop("_aff_clicks_dirty", False):
+        await session.commit()
+    return {
+        key: format_tracked_outbound_url(
+            public_base_url,
+            rows_by_code[code],
+            absolute_required=absolute_required,
+        )
+        for key, code in code_by_key.items()
+        if code in rows_by_code
+    }
+
