@@ -1110,23 +1110,29 @@ def test_opp04_opp05_ssr_pages_seeder_and_bot_commands(tmp_path, monkeypatch) ->
         ]
 
     async def fake_fetch_platform(platform, item_id, url, tiki_client=None, retail_client=None):
+        shop_name = {
+            Platform.CELLPHONES: "CellphoneS",
+            Platform.FPTSHOP: "FPT Shop",
+            Platform.TGDD: "Thế Giới Di Động",
+        }.get(platform, "CellphoneS")
+        sell_vnd = 18_990_000 if platform == Platform.CELLPHONES else 19_990_000
         return AdapterFetchResult(
             status=FetchStatus.OK,
             skus=[
                 AdapterSkuPayload(
-                    platform=Platform.CELLPHONES,
+                    platform=platform,
                     platform_item_id=item_id,
                     platform_sku_id="default",
                     sku_name="Chính hãng VN/A",
-                    title=f"CellphoneS Tech {item_id}",
-                    shop_id="cps",
-                    shop_name="CellphoneS",
+                    title=f"{shop_name} Tech {item_id}",
+                    shop_id=platform.value,
+                    shop_name=shop_name,
                     is_official_mall=True,
                     url=url,
                     observation=PriceObservation(
                         valid_from=datetime(2026, 12, 8, 1, 0, tzinfo=UTC),
                         original_price_vnd=21_990_000,
-                        selling_price_vnd=18_990_000,
+                        selling_price_vnd=sell_vnd,
                         source_type=SourceType.WORKER_HTML,
                     ),
                 )
@@ -1155,7 +1161,10 @@ def test_opp04_opp05_ssr_pages_seeder_and_bot_commands(tmp_path, monkeypatch) ->
         assert client.post("/api/v1/affiliate/sync-campaigns", headers=headers).status_code == 200
         assert client.post("/api/v1/affiliate/seed-opp04-tech").status_code == 401
 
-        seed_res = client.post("/api/v1/affiliate/seed-opp04-tech", headers=headers)
+        seed_res = client.post(
+            "/api/v1/affiliate/seed-opp04-tech?include_peers=false",
+            headers=headers,
+        )
         assert seed_res.status_code == 200
         seed_body = seed_res.json()
         assert seed_body["attempted"] == 8
@@ -1247,6 +1256,19 @@ def test_opp04_opp05_ssr_pages_seeder_and_bot_commands(tmp_path, monkeypatch) ->
                 assert mk2 is not None and len(mk2["inline_keyboard"]) >= 1
 
         asyncio.run(_check_bot())
+
+        from dealtruth.opp04_05 import OPP04_PEER_RETAIL_CATALOG, OPP04_VERIFIED_TECH_CATALOG
+
+        peer_seed_res = client.post("/api/v1/affiliate/seed-opp04-tech", headers=headers)
+        assert peer_seed_res.status_code == 200
+        peer_seed_body = peer_seed_res.json()
+        expected_with_peers = len(OPP04_VERIFIED_TECH_CATALOG) + len(OPP04_PEER_RETAIL_CATALOG)
+        assert peer_seed_body["attempted"] == expected_with_peers
+        assert peer_seed_body["saved"] == expected_with_peers
+        wl_after = client.get("/api/v1/watchlist").json()
+        cps_after = [it for it in wl_after if it["platform"] == "cellphones"]
+        assert len(cps_after) == 8
+        assert all(it["peer_count"] >= 1 for it in cps_after)
 
 
 

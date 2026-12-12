@@ -1375,3 +1375,182 @@ def test_p0_5_and_p0_6_frontend_source_guards() -> None:
     assert "item.affiliate_url || item.url" in drawer
     assert "onToggleAlert" not in drawer
     assert "alertEnabled" not in drawer
+
+
+def test_p0_8_opp04_peer_catalog_shares_canonical_slugs_without_breaking_primary_tuple(
+    tmp_path, monkeypatch
+) -> None:
+    from dealtruth.adapters.base import AdapterFetchResult, AdapterSkuPayload, FetchStatus
+    from dealtruth.adapters.discovery import parse_product_url
+    from dealtruth.engine.models import PriceObservation
+    from dealtruth.opp04_05 import (
+        OPP04_PEER_RETAIL_CATALOG,
+        OPP04_VERIFIED_TECH_CATALOG,
+    )
+
+    assert len(OPP04_VERIFIED_TECH_CATALOG) == 8
+    assert 8 <= len(OPP04_PEER_RETAIL_CATALOG) <= 12
+
+    primary_by_slug = {item["slug"]: item for item in OPP04_VERIFIED_TECH_CATALOG}
+    peer_slugs: set[str] = set()
+    peer_platforms: set[Platform] = set()
+
+    for peer in OPP04_PEER_RETAIL_CATALOG:
+        slug = peer["slug"]
+        assert slug in primary_by_slug, f"Unknown canonical slug in peer catalog: {slug!r}"
+        peer_slugs.add(slug)
+        primary = primary_by_slug[slug]
+        for field in ("brand", "model_code", "category", "standard_unit"):
+            assert peer[field] == primary[field], f"{slug} field {field} mismatch"
+
+        parsed = parse_product_url(peer["url"])
+        assert parsed.platform in (Platform.FPTSHOP, Platform.TGDD)
+        assert parsed.poll_mode == "worker_24x7"
+        peer_platforms.add(parsed.platform)
+
+    assert peer_slugs == set(primary_by_slug.keys())
+    assert Platform.FPTSHOP in peer_platforms
+
+    async def fake_fetch(platform: Platform, item_id: str, url: str, tiki_client=None, retail_client=None):
+        is_peer = platform in (Platform.FPTSHOP, Platform.TGDD)
+        sell_vnd = 6_490_000 if is_peer else 5_990_000
+        shop_name = (
+            "FPT Shop"
+            if platform == Platform.FPTSHOP
+            else ("Thế Giới Di Động" if platform == Platform.TGDD else "CellphoneS")
+        )
+        return AdapterFetchResult(
+            status=FetchStatus.OK,
+            skus=[
+                AdapterSkuPayload(
+                    platform=platform,
+                    platform_item_id=item_id,
+                    platform_sku_id="default",
+                    sku_name="Chính hãng",
+                    title=f"{shop_name} {item_id}",
+                    shop_id=platform.value,
+                    shop_name=shop_name,
+                    is_official_mall=True,
+                    url=url,
+                    observation=PriceObservation(
+                        valid_from=datetime(2026, 12, 12, 1, 0, tzinfo=UTC),
+                        original_price_vnd=7_990_000,
+                        selling_price_vnd=sell_vnd,
+                        source_type=SourceType.WORKER_HTML,
+                    ),
+                )
+            ],
+        )
+
+    monkeypatch.setattr(routes, "_fetch_platform_product", fake_fetch)
+    headers = {"Authorization": "Bearer secret-test-token"}
+
+    with _make_client(tmp_path, "p0_8_peers.db") as client:
+        # include_peers=false preserves 8-item primary seeding
+        only_primary = client.post(
+            "/api/v1/affiliate/seed-opp04-tech?include_peers=false",
+            headers=headers,
+        )
+        assert only_primary.status_code == 200
+        assert only_primary.json()["attempted"] == 8
+        assert only_primary.json()["saved"] == 8
+
+        # Default include_peers=True seeds CellphoneS + FPTShop/TGDĐ peers under shared canonical_product_id
+        with_peers = client.post("/api/v1/affiliate/seed-opp04-tech", headers=headers)
+        assert with_peers.status_code == 200
+        body = with_peers.json()
+        expected_total = len(OPP04_VERIFIED_TECH_CATALOG) + len(OPP04_PEER_RETAIL_CATALOG)
+        assert body["attempted"] == expected_total
+        assert body["saved"] == expected_total
+
+        wl = client.get("/api/v1/watchlist").json()
+        cps_items = [it for it in wl if it["platform"] == "cellphones"]
+        assert len(cps_items) == 8
+        assert all(it["peer_count"] >= 1 for it in cps_items)
+
+
+def test_p0_8_phase_b_link_rewriter_swaps_all_13_links_and_rejects_temp_domains(
+    tmp_path,
+) -> None:
+    import json
+    from pathlib import Path
+
+    from scripts.rewrite_phase_b_links import (
+        build_link_map_from_export,
+        rewrite_deal_pack_links,
+    )
+    from scripts.rewrite_phase_b_links import (
+        main as rewriter_main,
+    )
+
+    sample_md = "Xem deal: https://shorten.asia/WfXaNUXn"
+    sample_map = {"https://shorten.asia/WfXaNUXn": "/go/ZWtOMU9zj"}
+
+    for bad_base in (
+        "",
+        "   ",
+        "https://foo.trycloudflare.com",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "dealtruth.vn",
+    ):
+        with pytest.raises(ValueError):
+            rewrite_deal_pack_links(sample_md, sample_map, bad_base)
+        assert rewriter_main(["--base-url", bad_base, "--dry-run"]) == 2
+
+    repo_root = Path(__file__).resolve().parents[2]
+    pack_path = repo_root / "exports" / "phase_b" / "task6a_telegram_deal_pack.md"
+    links_path = repo_root / "exports" / "phase_b" / "exp_tg_tech_d14_links.json"
+    raw_md = pack_path.read_text(encoding="utf-8")
+    export_data = json.loads(links_path.read_text(encoding="utf-8"))
+
+    link_map = build_link_map_from_export(export_data)
+    rendered, replaced = rewrite_deal_pack_links(raw_md, link_map, "https://dealtruth.vn/")
+    assert replaced == 13
+    assert re.findall(r"https?://(?:shorten\.asia|go\.isclix\.com)[^\s)>\"]+", rendered) == []
+    assert "https://dealtruth.vn/go/ZWtOMU9zj" in rendered
+    assert "https://dealtruth.vn/go/k2I3o5xZh" in rendered
+    assert "https://dealtruth.vn/go/eScAWMWLw" in rendered
+    assert "https://dealtruth.vn/go/SbkBNTtFp" in rendered
+    assert "https://dealtruth.vn/go/E46ACokzt" in rendered
+    assert "//go/" not in rendered.replace("https://dealtruth.vn/go/", "")
+
+    rendered_again, replaced_again = rewrite_deal_pack_links(rendered, link_map, "https://dealtruth.vn")
+    assert replaced_again == 0
+    assert rendered_again == rendered
+
+    out_file = tmp_path / "tracked_pack.md"
+    assert (
+        rewriter_main(
+            [
+                "--base-url",
+                "https://dealtruth.vn",
+                "--input",
+                str(pack_path),
+                "--links-json",
+                str(links_path),
+                "--output",
+                str(out_file),
+                "--dry-run",
+            ]
+        )
+        == 0
+    )
+    assert not out_file.exists()
+
+    assert (
+        rewriter_main(
+            [
+                "--base-url",
+                "https://dealtruth.vn",
+                "--input",
+                str(pack_path),
+                "--links-json",
+                str(links_path),
+                "--output",
+                str(out_file),
+            ]
+        )
+        == 0
+    )
+    assert out_file.read_text(encoding="utf-8") == rendered

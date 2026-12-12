@@ -87,6 +87,91 @@ OPP04_VERIFIED_TECH_CATALOG: tuple[dict[str, str], ...] = (
     },
 )
 
+# Live-verified FPT Shop & TGDĐ peer retail URLs sharing canonical slugs with OPP04_VERIFIED_TECH_CATALOG
+OPP04_PEER_RETAIL_CATALOG: tuple[dict[str, str], ...] = (
+    {
+        "slug": "apple-iphone-16-pro-max-256gb",
+        "name": "Điện thoại iPhone 16 Pro Max 256GB Chính hãng VN/A",
+        "brand": "Apple",
+        "model_code": "IPHONE-16-PRO-MAX-256",
+        "category": "tech_appliance",
+        "standard_unit": "chiếc",
+        "url": "https://fptshop.com.vn/dien-thoai/iphone-16-pro-max",
+    },
+    {
+        "slug": "samsung-galaxy-s24-ultra-256gb",
+        "name": "Điện thoại Samsung Galaxy S24 Ultra 12GB 256GB",
+        "brand": "Samsung",
+        "model_code": "SM-S928B",
+        "category": "tech_appliance",
+        "standard_unit": "chiếc",
+        "url": "https://fptshop.com.vn/dien-thoai/samsung-galaxy-s24-ultra",
+    },
+    {
+        "slug": "apple-macbook-air-m3-13-2024",
+        "name": "Apple MacBook Air M3 13 inch 2024 8GB 256GB",
+        "brand": "Apple",
+        "model_code": "MACBOOK-AIR-M3-13",
+        "category": "tech_appliance",
+        "standard_unit": "chiếc",
+        "url": "https://fptshop.com.vn/may-tinh-xach-tay/macbook-air-m3-13-2024-8cpu-8gpu-16gb-256gb",
+    },
+    {
+        "slug": "sony-wh-1000xm5",
+        "name": "Tai nghe Bluetooth chụp tai Sony WH-1000XM5",
+        "brand": "Sony",
+        "model_code": "WH-1000XM5",
+        "category": "tech_appliance",
+        "standard_unit": "chiếc",
+        "url": "https://fptshop.com.vn/phu-kien/tai-nghe-bluetooth-choang-dau-wh-1000xm5",
+    },
+    {
+        "slug": "marshall-emberton-ii",
+        "name": "Loa Bluetooth Marshall Emberton II",
+        "brand": "Marshall",
+        "model_code": "EMBERTON-II",
+        "category": "tech_appliance",
+        "standard_unit": "chiếc",
+        "url": "https://fptshop.com.vn/phu-kien/loa-bluetooth-marshall-emberton-ii",
+    },
+    {
+        "slug": "logitech-mx-master-3s",
+        "name": "Chuột không dây Logitech MX Master 3S",
+        "brand": "Logitech",
+        "model_code": "MX-MASTER-3S",
+        "category": "tech_appliance",
+        "standard_unit": "chiếc",
+        "url": "https://fptshop.com.vn/phu-kien/chuot-bluetooth-logitech-mx-master-3s",
+    },
+    {
+        "slug": "xiaomi-air-purifier-4-compact",
+        "name": "Máy lọc không khí Xiaomi Smart Air Purifier 4 Compact",
+        "brand": "Xiaomi",
+        "model_code": "AC-M18-SC",
+        "category": "tech_appliance",
+        "standard_unit": "chiếc",
+        "url": "https://fptshop.com.vn/may-loc-khong-khi/may-loc-khong-khi-xiaomi-smart-air-purifier-4-compact",
+    },
+    {
+        "slug": "xiaomi-air-purifier-4-compact",
+        "name": "Máy lọc không khí Xiaomi Smart Air Purifier 4 Compact",
+        "brand": "Xiaomi",
+        "model_code": "AC-M18-SC",
+        "category": "tech_appliance",
+        "standard_unit": "chiếc",
+        "url": "https://www.thegioididong.com/may-loc-khong-khi/xiaomi-smart-air-purifier-4-compact-eu-bhr5860eu-27w",
+    },
+    {
+        "slug": "jbl-go-4",
+        "name": "Loa Bluetooth JBL Go 4",
+        "brand": "JBL",
+        "model_code": "JBL-GO-4",
+        "category": "tech_appliance",
+        "standard_unit": "chiếc",
+        "url": "https://fptshop.com.vn/phu-kien/loa-bluetooth-jbl-go-4",
+    },
+)
+
 # Compliant metadata for approved finance / e-wallet / super-app CPA campaigns (SBV Decision 2345 compliant)
 _OPP05_MERCHANT_META: dict[str, dict[str, str | int]] = {
     "shopeepay_cpr": {

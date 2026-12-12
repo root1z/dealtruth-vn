@@ -196,6 +196,7 @@ from dealtruth.notifier.telegram import (
     should_trigger_instant_alert,
 )
 from dealtruth.opp04_05 import (
+    OPP04_PEER_RETAIL_CATALOG,
     OPP04_VERIFIED_TECH_CATALOG,
     compute_opp05_checkout_optimization,
     ensure_approved_opp05_offers,
@@ -3177,13 +3178,16 @@ async def calculate_opp05_payment(
 async def seed_opp04_tech_catalog(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     _: Annotated[None, Depends(require_ingest_token)],
+    include_peers: bool = True,
 ) -> Opp04SeedResponse:
     settings = get_settings()
     errors: list[str] = []
     saved = 0
+    specs = OPP04_VERIFIED_TECH_CATALOG + (OPP04_PEER_RETAIL_CATALOG if include_peers else ())
+    persisted: list[tuple[int, int, int]] = []
 
     async with httpx.AsyncClient(timeout=20.0, headers=RETAIL_HEADERS, follow_redirects=True) as retail_client:
-        for spec in OPP04_VERIFIED_TECH_CATALOG:
+        for spec in specs:
             try:
                 parsed = parse_product_url(spec["url"])
                 canon_id = await upsert_canonical_product(
@@ -3202,23 +3206,30 @@ async def seed_opp04_tech_catalog(
                     retail_client=retail_client,
                 )
                 if res.status != FetchStatus.OK or not res.skus:
-                    errors.append(f"{spec['slug']}: {res.error_message or res.status.value}")
+                    errors.append(
+                        f"{spec['slug']} ({parsed.platform.value}): {res.error_message or res.status.value}"
+                    )
                     continue
-                await _persist_fetched_sku(
+                listing_id, sku_id = await _persist_fetched_sku(
                     session,
                     chosen=res.skus[0],
                     poll_mode=parsed.poll_mode,
                     canonical_product_id=canon_id,
                 )
+                persisted.append((sku_id, listing_id, canon_id))
                 saved += 1
             except Exception as exc:  # noqa: BLE001
                 errors.append(f"{spec['slug']}: {exc}")
+
+    if include_peers and persisted:
+        for sku_id, listing_id, canon_id in persisted:
+            await _refresh_gold_snapshot_for_sku(session, sku_id, listing_id, canon_id)
 
     opp05_offers = await ensure_approved_opp05_offers(session, settings.accesstrade_pub_id)
     await session.commit()
     return Opp04SeedResponse(
         status="ok",
-        attempted=len(OPP04_VERIFIED_TECH_CATALOG),
+        attempted=len(specs),
         saved=saved,
         opp05_links_ready=len(opp05_offers),
         errors=errors,
