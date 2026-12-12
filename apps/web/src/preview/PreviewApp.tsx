@@ -35,7 +35,7 @@ import type {
   VoucherVaultResponse,
   WatchlistItem,
 } from "../types";
-import { copyTextSafe, formatPlatformName, safeGetStorage, safeSetStorage } from "../utils/browser";
+import { copyTextSafe, formatPlatformName } from "../utils/browser";
 import { PreviewDetailDrawer } from "./PreviewDetailDrawer";
 import {
   applyDemoOverlayToItem,
@@ -169,6 +169,11 @@ function looksLikeCommerceUrl(rawInput: string): string | null {
   return null;
 }
 
+function isSafeOutboundUrl(raw: string | undefined | null): boolean {
+  const trimmed = (raw ?? "").trim();
+  return /^https?:\/\//i.test(trimmed) || /^\/go\//i.test(trimmed);
+}
+
 function PricePositionBar({
   eff,
   min90,
@@ -225,23 +230,6 @@ function computeVoucherSaving(v: VoucherOfferItem, orderVnd: number): { ok: bool
   return { ok: true, text: `Áp được cho đơn này: tiết kiệm -${formatPriceVnd(disc)}` };
 }
 
-function loadSavedAlerts(): Record<number, boolean> {
-  const raw = safeGetStorage("dealtruth_watch_alerts");
-  if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    if (!parsed || typeof parsed !== "object") return {};
-    const out: Record<number, boolean> = {};
-    for (const [k, v] of Object.entries(parsed)) {
-      const id = Number.parseInt(k, 10);
-      if (Number.isFinite(id) && v === true) out[id] = true;
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
 export default function PreviewApp() {
   const initialParams =
     typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
@@ -249,7 +237,7 @@ export default function PreviewApp() {
   const initialTab: PreviewTab =
     rawTabParam === "compare" ? "compare" : rawTabParam === "vouchers" ? "vouchers" : "deals";
   const initialCompareQ = (initialParams?.get("q") ?? "").trim();
-  const initialSim = initialParams?.get("sim") === "1";
+  const initialSim = import.meta.env.DEV && initialParams?.get("sim") === "1";
 
   const [tab, setTab] = useState<PreviewTab>(initialTab);
   const [simMode, setSimMode] = useState<boolean>(initialSim);
@@ -277,7 +265,6 @@ export default function PreviewApp() {
   const autoOpenedSkuRef = useRef(false);
   const autoCompareRanRef = useRef(false);
 
-  const [alerts, setAlerts] = useState<Record<number, boolean>>(() => loadSavedAlerts());
   const [toastMsg, setToastMsg] = useState("");
   const toastTimerRef = useRef<number | null>(null);
 
@@ -671,23 +658,6 @@ export default function PreviewApp() {
     }
   }
 
-  function handleToggleAlert(item: WatchlistItem) {
-    const next = !alerts[item.sku_id];
-    const nextMap = { ...alerts };
-    if (next) {
-      nextMap[item.sku_id] = true;
-    } else {
-      delete nextMap[item.sku_id];
-    }
-    setAlerts(nextMap);
-    safeSetStorage("dealtruth_watch_alerts", JSON.stringify(nextMap));
-    showToast(
-      next
-        ? `Đã lưu theo dõi giá cho "${item.title.slice(0, 36)}..." trên trình duyệt này.`
-        : "Đã bỏ theo dõi sản phẩm này."
-    );
-  }
-
   async function handleCopyVoucher(v: VoucherOfferItem) {
     if (!v.coupon_code) return;
     const ok = await copyTextSafe(v.coupon_code);
@@ -828,7 +798,7 @@ export default function PreviewApp() {
     })();
     const finalPrice = resolvedUrlInfo.effective_price_vnd ?? resolvedUrlInfo.selling_price_vnd;
     const rawOutUrl = resolvedUrlInfo.affiliate_url || resolvedUrlInfo.clean_url || resolvedUrlInfo.resolved_url;
-    const safeOutUrl = /^https?:\/\//i.test(rawOutUrl) ? rawOutUrl : "";
+    const safeOutUrl = isSafeOutboundUrl(rawOutUrl) ? rawOutUrl.trim() : "";
     const hasSuggestedQuery = resolvedUrlInfo.suggested_query.trim().length >= 2;
     const showQuickCompareForm = !hasSuggestedQuery || isIdOnly;
 
@@ -1002,7 +972,7 @@ export default function PreviewApp() {
                   </button>
                 );
               }
-              if (/^https?:\/\//i.test(v.aff_link)) {
+              if (isSafeOutboundUrl(v.aff_link)) {
                 return (
                   <a
                     key={`voucher-link-${idx}`}
@@ -1697,7 +1667,7 @@ export default function PreviewApp() {
                 const bridgePlats = (compareData.platform_summaries ?? []).filter(
                   (s) =>
                     (s.platform === "shopee" || (s.platform === "lazada" && !(s.status === "ok" && s.count > 0))) &&
-                    /^https?:\/\//i.test(s.search_url)
+                    isSafeOutboundUrl(s.search_url)
                 );
                 const bridgeVouchers = (compareData.bridge_vouchers ?? []).slice(0, 3);
                 const autoPair = autoPickCrossPlatformPair(compareData.query, compareData.items);
@@ -1739,7 +1709,7 @@ export default function PreviewApp() {
                               <span className="dtp-num">{s.count} SP</span>
                             </div>
                             <div className="dtp-compare-summary-note">{s.note_vi}</div>
-                            {/^https?:\/\//i.test(s.search_url) && (
+                            {isSafeOutboundUrl(s.search_url) && (
                               <a
                                 href={s.search_url}
                                 target="_blank"
@@ -2449,8 +2419,6 @@ export default function PreviewApp() {
         loading={detailLoading}
         errorMsg={detailError}
         simMode={simMode}
-        alertEnabled={Boolean(selectedItem && alerts[selectedItem.sku_id])}
-        onToggleAlert={handleToggleAlert}
         onCompareLive={(q) => {
           setSelectedItem(null);
           void runLiveCompare(q);

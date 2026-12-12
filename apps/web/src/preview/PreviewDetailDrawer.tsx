@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Bell,
-  BellRing,
   CheckCircle2,
   ChevronDown,
   ExternalLink,
@@ -29,8 +28,6 @@ interface Props {
   loading: boolean;
   errorMsg: string;
   simMode: boolean;
-  alertEnabled: boolean;
-  onToggleAlert: (item: WatchlistItem) => void;
   onCompareLive: (query: string) => void;
   onClose: () => void;
 }
@@ -41,8 +38,6 @@ export function PreviewDetailDrawer({
   loading,
   errorMsg,
   simMode,
-  alertEnabled,
-  onToggleAlert,
   onCompareLive,
   onClose,
 }: Props) {
@@ -105,6 +100,7 @@ export function PreviewDetailDrawer({
   const listPct = verdict.showListDiscountPct ? computeListDiscountPct(mergedForVerdict) : null;
   const kind = inferProductKind(item.title, item.category);
   const buyUrl = item.affiliate_url || item.url;
+  const telegramWatchUrl = `https://t.me/affconsole_bot?start=watch_${item.sku_id}`;
   const storeLabel = formatPlatformName(item.platform);
   const quotes = simPatch && simPatch.peers.length > 0 ? simPatch.peers : (detail?.cross_shop_quotes ?? []);
   const sortedQuotes = [...quotes].sort((a, b) => a.effective_public_price_vnd - b.effective_public_price_vnd);
@@ -263,14 +259,15 @@ export function PreviewDetailDrawer({
                 Đến {storeLabel} mua ngay <ExternalLink size={15} aria-hidden="true" />
               </a>
             )}
-            <button
-              type="button"
-              className={`dtp-btn-secondary ${alertEnabled ? "active-alert" : ""}`}
-              onClick={() => onToggleAlert(item)}
+            <a
+              href={telegramWatchUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="dtp-btn-secondary"
             >
-              {alertEnabled ? <BellRing size={15} aria-hidden="true" /> : <Bell size={15} aria-hidden="true" />}
-              {alertEnabled ? "Chờ giá giảm" : "Nhận báo khi giảm giá"}
-            </button>
+              <Bell size={15} aria-hidden="true" />
+              Theo dõi trên Telegram
+            </a>
             {verdict.tone === "bad" ? (
               <a href={buyUrl} target="_blank" rel="noopener noreferrer" className="dtp-btn-secondary">
                 Xem trang {storeLabel} <ExternalLink size={14} aria-hidden="true" />
@@ -485,15 +482,16 @@ export function PreviewDetailDrawer({
 
         {/* Sticky Bottom CTA on Mobile */}
         <div className="dtp-drawer-mobile-bar">
-          <button
-            type="button"
-            aria-label="Nhận báo khi giảm giá"
-            className={`dtp-btn-secondary ${alertEnabled ? "active-alert" : ""}`}
+          <a
+            href={telegramWatchUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Theo dõi giá trên Telegram"
+            className="dtp-btn-secondary"
             style={{ padding: "0 14px" }}
-            onClick={() => onToggleAlert(item)}
           >
-            {alertEnabled ? <BellRing size={18} aria-hidden="true" /> : <Bell size={18} aria-hidden="true" />}
-          </button>
+            <Bell size={18} aria-hidden="true" />
+          </a>
           {verdict.tone === "bad" ? (
             cheapestQuote ? (
               <a href={cheapestQuote.url} target="_blank" rel="noopener noreferrer" className="dtp-btn-cta" style={{ flex: 1 }}>

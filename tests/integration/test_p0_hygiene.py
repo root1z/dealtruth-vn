@@ -1227,3 +1227,151 @@ def test_p0_7_policy_page_includes_2025_vn_law_disclosures(tmp_path) -> None:
         assert "Điều 20" in body
         assert "xuyên biên giới" in body.lower()
         assert "nội bộ" in body.lower() and "không phát hành công khai" in body.lower()
+
+
+def test_p0_6_telegram_start_watch_deep_link_replies_with_sku_audit(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setenv("ACCESSTRADE_PUB_ID", "5072843838151560533")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://dealtruth.vn")
+    get_settings.cache_clear()
+    settings_with_public_url = get_settings()
+
+    try:
+        with _make_client(tmp_path, "p0_6_watch_tg.db") as client:
+            async def _seed_and_invoke() -> tuple[int, str, str, str, str, list[AffiliateClick]]:
+                now_utc = datetime.now(UTC)
+                async with client.app.state.session_factory() as session:
+                    session.add(
+                        AffiliateCampaign(
+                            campaign_id="6259155740535091857",
+                            merchant="cellphones_cps",
+                            platform="cellphones",
+                            name="CellphoneS",
+                            domain="https://cellphones.com.vn/",
+                            approval="successful",
+                        )
+                    )
+                    listing = TrackedListing(
+                        platform="cellphones",
+                        platform_item_id="cps-airpods-4",
+                        url="https://cellphones.com.vn/tai-nghe-khong-day-apple-airpods-4.html",
+                        title="Apple AirPods 4 Chính Hãng VN/A",
+                        shop_name="CellphoneS",
+                        is_official_mall=True,
+                    )
+                    session.add(listing)
+                    await session.flush()
+
+                    sku = TrackedSku(
+                        listing_id=listing.id,
+                        platform_sku_id="default",
+                        sku_name="Trắng",
+                        watch_active=True,
+                    )
+                    session.add(sku)
+                    await session.flush()
+
+                    session.add(
+                        PriceInterval(
+                            sku_id=sku.id,
+                            valid_from=now_utc - timedelta(days=12),
+                            valid_to=now_utc - timedelta(days=2),
+                            last_confirmed_at=now_utc - timedelta(days=2),
+                            original_price_vnd=3_690_000,
+                            selling_price_vnd=3_490_000,
+                            effective_public_price_vnd=3_490_000,
+                            conditional_promo_price_vnd=3_490_000,
+                            unit_effective_price_vnd=3_490_000,
+                        )
+                    )
+                    session.add(
+                        PriceInterval(
+                            sku_id=sku.id,
+                            valid_from=now_utc - timedelta(hours=1),
+                            valid_to=now_utc,
+                            last_confirmed_at=now_utc,
+                            original_price_vnd=3_690_000,
+                            selling_price_vnd=3_290_000,
+                            effective_public_price_vnd=3_190_000,
+                            conditional_promo_price_vnd=3_090_000,
+                            unit_effective_price_vnd=3_190_000,
+                        )
+                    )
+                    await session.commit()
+
+                    reply = await handle_telegram_bot_text(
+                        f"/start watch_{sku.id}", session, settings_with_public_url
+                    )
+                    rich_reply, _, _, _ = await handle_telegram_bot_rich(
+                        f"/start watch_{sku.id}", session, settings_with_public_url
+                    )
+                    missing_reply = await handle_telegram_bot_text(
+                        "/start watch_999999", session, settings_with_public_url
+                    )
+                    plain_start = await handle_telegram_bot_text(
+                        "/start", session, settings_with_public_url
+                    )
+                    clicks = list((await session.scalars(select(AffiliateClick))).all())
+                    return sku.id, reply, rich_reply, missing_reply, plain_start, clicks
+
+            sku_id, reply, rich_reply, missing_reply, plain_start, clicks = asyncio.run(
+                _seed_and_invoke()
+            )
+            assert "Apple AirPods 4 Chính Hãng VN/A" in reply
+            assert "3.690.000đ" in reply
+            assert "3.290.000đ" in reply
+            assert "3.190.000đ" in reply
+            assert re.search(r"https://dealtruth\.vn/go/[0-9a-f]{12}", reply), reply
+            assert "go.isclix.com" not in reply
+            assert "@affconsole" in reply
+            assert rich_reply == reply
+
+            watch_clicks = [
+                c
+                for c in clicks
+                if c.source_channel == "telegram_bot"
+                and c.experiment_group == "exp_web_to_tg_watch"
+            ]
+            assert len(watch_clicks) == 1
+            assert "go.isclix.com/deep_link/5072843838151560533/6259155740535091857" in watch_clicks[0].affiliate_url
+            assert str(sku_id)
+
+            assert "999999" in missing_reply
+            assert "/congnghe" in missing_reply
+            assert "/congnghe" in plain_start
+    finally:
+        get_settings.cache_clear()
+
+
+def test_p0_5_and_p0_6_frontend_source_guards() -> None:
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[2]
+    preview_app = (
+        repo_root / "apps" / "web" / "src" / "preview" / "PreviewApp.tsx"
+    ).read_text(encoding="utf-8")
+    drawer = (
+        repo_root / "apps" / "web" / "src" / "preview" / "PreviewDetailDrawer.tsx"
+    ).read_text(encoding="utf-8")
+
+    assert re.search(
+        r"import\.meta\.env\.DEV\s*&&\s*initialParams\?\.get\([\"']sim[\"']\)\s*===\s*[\"']1[\"']",
+        preview_app,
+    ), "PreviewApp.tsx must gate ?sim=1 behind import.meta.env.DEV"
+    for forbidden in (
+        "dealtruth_watch_alerts",
+        "loadSavedAlerts",
+        "handleToggleAlert",
+        "onToggleAlert",
+        "/^https?:\\/\\//i.test(rawOutUrl)",
+        "/^https?:\\/\\//i.test(s.search_url)",
+    ):
+        assert forbidden not in preview_app, f"Unexpected {forbidden!r} in PreviewApp.tsx"
+    assert "href={p.affiliate_url || p.url}" in preview_app
+    assert "href={it.affiliate_url || it.url}" in preview_app
+
+    assert "t.me/affconsole_bot?start=watch_" in drawer
+    assert "item.affiliate_url || item.url" in drawer
+    assert "onToggleAlert" not in drawer
+    assert "alertEnabled" not in drawer

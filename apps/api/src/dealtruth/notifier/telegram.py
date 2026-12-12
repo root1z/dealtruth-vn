@@ -619,6 +619,143 @@ async def _build_bot_tech_radar_lines(session, settings, limit: int = 5) -> list
 
 _MA_PLATFORMS = ("shopee", "tiki", "lazada", "tiktok_shop", "fptshop", "cellphones", "tgdd")
 
+_START_HELP_TEXT = (
+    "DealTruth VN Bot — Kiểm toán giá thực 3 lớp & Radar Công nghệ:\n"
+    "• Dán trực tiếp link sản phẩm (Shopee, Tiki, Lazada, TikTok Shop, CellphoneS, FPT, TGDĐ) -> Bot tự tìm mã & trả link đã bọc.\n"
+    "• /congnghe -> Top kèo đồ công nghệ chính hãng (CellphoneS/FPT/TGDĐ) đã kiểm toán.\n"
+    "• /tragop <giá> (VD: /tragop 18tr9) -> So sánh thanh toán Ví QR vs Thẻ hoàn tiền vs Trả góp 0%.\n"
+    "• /tim <tên sản phẩm> -> So sánh giá Tiki + Lazada kèm mã giảm giá.\n"
+    "• /ma [shopee|tiki|cellphones] -> Lấy danh sách mã giảm giá mới nhất trong Kho."
+)
+
+
+async def _build_start_watch_reply(target_sku_id: int, session, settings) -> str:
+    """Build 3-layer price audit + tracked /go/ buy link reply for `/start watch_<sku_id>`."""
+    from sqlalchemy import select
+
+    from dealtruth.adapters.affiliate import (
+        batch_tracked_affiliate_urls,
+        build_tracked_click_spec,
+        select_best_campaigns_by_platform,
+    )
+    from dealtruth.db.repository import (
+        discover_accesstrade_pub_id,
+        load_approved_campaigns,
+        load_sku_observations,
+    )
+    from dealtruth.db.schema import SkuDealSnapshot, TrackedListing, TrackedSku
+    from dealtruth.engine.baseline import split_current_and_history
+    from dealtruth.engine.detector import evaluate_sku_deal
+
+    row = (
+        await session.execute(
+            select(
+                TrackedSku.id.label("sku_id"),
+                TrackedSku.sku_name,
+                TrackedListing.platform,
+                TrackedListing.title,
+                TrackedListing.shop_name,
+                TrackedListing.url,
+            )
+            .join(TrackedListing, TrackedListing.id == TrackedSku.listing_id)
+            .where(TrackedSku.id == target_sku_id)
+            .limit(1)
+        )
+    ).first()
+    if row is None:
+        return (
+            f"Không tìm thấy sản phẩm #{target_sku_id} trong Sổ Kiểm Toán (có thể đã ngừng theo dõi).\n\n"
+            + _START_HELP_TEXT
+        )
+
+    pub_id = await discover_accesstrade_pub_id(session, settings.accesstrade_pub_id)
+    best_camps = select_best_campaigns_by_platform(await load_approved_campaigns(session))
+    spec = build_tracked_click_spec(
+        key="watch",
+        target_url=row.url,
+        platform=row.platform,
+        pub_id=pub_id,
+        best_camps=best_camps,
+        source_channel="telegram_bot",
+        medium="telegram_bot",
+        experiment_group="exp_web_to_tg_watch",
+        title=row.title,
+        utm_campaign="exp_web_to_tg_watch",
+        utm_content="exp_web_to_tg_watch",
+    )
+    tracked = (
+        await batch_tracked_affiliate_urls(
+            session,
+            [spec],
+            public_base_url=settings.public_base_url,
+            absolute_required=True,
+        )
+        if spec is not None
+        else {}
+    )
+    buy_link = tracked.get("watch") or row.url
+
+    orig_p: int | None = None
+    sell_p: int | None = None
+    eff_p: int | None = None
+    old_normal: int | None = None
+    min_90d: int | None = None
+    delta_pct: float | None = None
+
+    hist = await load_sku_observations(session, row.sku_id)
+    if hist:
+        cur, prior, eval_ts = split_current_and_history(hist)
+        res = evaluate_sku_deal(cur, prior, now_ts=eval_ts)
+        bd = res.current_breakdown
+        orig_p = bd.original_price_vnd
+        sell_p = bd.selling_price_vnd
+        eff_p = bd.effective_public_price_vnd
+        old_normal = res.baseline.old_normal_price_vnd if res.baseline else None
+        min_90d = res.baseline.min_90d_price_vnd if res.baseline else None
+        delta_pct = res.delta_vs_old_pct
+    else:
+        snap = (
+            await session.execute(
+                select(
+                    SkuDealSnapshot.original_price_vnd,
+                    SkuDealSnapshot.selling_price_vnd,
+                    SkuDealSnapshot.effective_public_price_vnd,
+                    SkuDealSnapshot.old_normal_price_vnd,
+                    SkuDealSnapshot.min_90d_price_vnd,
+                    SkuDealSnapshot.delta_vs_old_pct,
+                ).where(SkuDealSnapshot.sku_id == row.sku_id)
+            )
+        ).first()
+        if snap is not None:
+            orig_p = snap.original_price_vnd
+            sell_p = snap.selling_price_vnd
+            eff_p = snap.effective_public_price_vnd
+            old_normal = snap.old_normal_price_vnd
+            min_90d = snap.min_90d_price_vnd
+            delta_pct = snap.delta_vs_old_pct
+
+    plat_up = row.platform.upper()
+    shop_label = row.shop_name or plat_up
+    sku_suffix = f" ({row.sku_name})" if row.sku_name and row.sku_name.lower() != "mặc định" else ""
+    lines = [
+        f"[KIỂM TOÁN 3 LỚP] {row.title}{sku_suffix}",
+        f"- Nơi bán: {shop_label} ({plat_up})",
+    ]
+    if eff_p is not None and sell_p is not None and orig_p is not None:
+        lines.append(f"- Lớp 1 — Giá niêm yết: {_fmt_vnd(orig_p)}")
+        lines.append(f"- Lớp 2 — Giá bán tại shop: {_fmt_vnd(sell_p)}")
+        lines.append(f"- Lớp 3 — Giá thực sau mã công khai: {_fmt_vnd(eff_p)}")
+        if old_normal is not None:
+            delta_s = f" ({delta_pct:+.1f}%)" if delta_pct is not None else ""
+            lines.append(f"- Giá cũ 90 ngày: {_fmt_vnd(old_normal)}{delta_s}")
+        if min_90d is not None:
+            lines.append(f"- Đáy 90 ngày: {_fmt_vnd(min_90d)}")
+    else:
+        lines.append("- Dữ liệu biến động giá đang được thu thập tự động.")
+    lines.append(f"- Link mua đã kiểm toán: {buy_link}")
+    lines.append("Tham gia kênh @affconsole để nhận báo động khi giá rớt đáy thực.")
+    return "\n".join(lines)
+
 
 def _parse_ma_platform_filter(clean: str) -> str | None:
     arg = clean[3:].strip().lower()
@@ -659,15 +796,12 @@ async def handle_telegram_bot_text(text: str, session, settings) -> str:
     clean = (text or "").strip()
     low = clean.lower()
 
+    watch_match = re.match(r"^/start(?:@[a-z0-9_]+)?\s+watch_(\d+)$", low)
+    if watch_match:
+        return await _build_start_watch_reply(int(watch_match.group(1)), session, settings)
+
     if low in ("/start", "/help") or low.startswith("/start ") or low.startswith("/help "):
-        return (
-            "DealTruth VN Bot — Kiểm toán giá thực 3 lớp & Radar Công nghệ:\n"
-            "• Dán trực tiếp link sản phẩm (Shopee, Tiki, Lazada, TikTok Shop, CellphoneS, FPT, TGDĐ) -> Bot tự tìm mã & trả link đã bọc.\n"
-            "• /congnghe -> Top kèo đồ công nghệ chính hãng (CellphoneS/FPT/TGDĐ) đã kiểm toán.\n"
-            "• /tragop <giá> (VD: /tragop 18tr9) -> So sánh thanh toán Ví QR vs Thẻ hoàn tiền vs Trả góp 0%.\n"
-            "• /tim <tên sản phẩm> -> So sánh giá Tiki + Lazada kèm mã giảm giá.\n"
-            "• /ma [shopee|tiki|cellphones] -> Lấy danh sách mã giảm giá mới nhất trong Kho."
-        )
+        return _START_HELP_TEXT
 
     if low == "/congnghe" or low.startswith("/congnghe "):
         picks = await _build_bot_tech_radar_lines(session, settings, limit=5)
