@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8" />
-<title>DealTruth VN — Báo Cáo Mẫu Theo Dõi Giá Đối Thủ (Dữ Liệu Thật 11/12/2026)</title>
+<title>DealTruth VN — Báo Cáo Mẫu Theo Dõi Giá Đối Thủ &amp; MAP B2B (Dữ Liệu Thật 12/12/2026)</title>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -11,7 +11,7 @@
     background: #F4F6F9;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     color: #0F172A;
-    line-height: 1.45;
+    line-height: 1.42;
   }
   .page {
     max-width: 1216px;
@@ -19,7 +19,7 @@
     background: #FFFFFF;
     border: 1px solid #E2E8F0;
     border-radius: 14px;
-    padding: 28px 32px;
+    padding: 26px 30px;
     box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
   }
   .header {
@@ -27,26 +27,27 @@
     justify-content: space-between;
     align-items: flex-start;
     border-bottom: 2px solid #0F172A;
-    padding-bottom: 16px;
-    margin-bottom: 20px;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+    gap: 18px;
   }
   .brand {
     font-size: 12px;
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.07em;
     text-transform: uppercase;
     color: #0369A1;
-    margin-bottom: 6px;
+    margin-bottom: 5px;
   }
   h1 {
     margin: 0;
-    font-size: 24px;
+    font-size: 23px;
     font-weight: 800;
     color: #0F172A;
   }
   .subtitle {
-    margin: 6px 0 0 0;
-    font-size: 13.5px;
+    margin: 5px 0 0 0;
+    font-size: 13px;
     color: #475569;
   }
   .meta-box {
@@ -57,42 +58,44 @@
     padding: 10px 14px;
     font-size: 12px;
     color: #334155;
-    min-width: 245px;
+    min-width: 285px;
+    white-space: nowrap;
   }
   .meta-box strong { color: #0F172A; display: block; font-size: 13px; margin-bottom: 2px; }
   .kpi-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 14px;
-    margin-bottom: 22px;
+    gap: 12px;
+    margin-bottom: 18px;
   }
   .kpi {
     background: #F8FAFC;
     border: 1px solid #E2E8F0;
     border-radius: 10px;
-    padding: 14px 16px;
+    padding: 12px 14px;
   }
   .kpi-label {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
     color: #64748B;
-    margin-bottom: 4px;
+    margin-bottom: 3px;
   }
   .kpi-val {
-    font-size: 22px;
+    font-size: 21px;
     font-weight: 800;
     color: #0F172A;
   }
+  .kpi-val.red { color: #B91C1C; }
   .kpi-sub {
     font-size: 11.5px;
     color: #475569;
-    margin-top: 4px;
+    margin-top: 3px;
   }
   .section-title {
-    font-size: 15px;
+    font-size: 14.5px;
     font-weight: 800;
     color: #0F172A;
-    margin: 0 0 10px 0;
+    margin: 0 0 9px 0;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -100,61 +103,78 @@
   table {
     width: 100%;
     border-collapse: collapse;
-    margin-bottom: 22px;
-    font-size: 13px;
+    margin-bottom: 18px;
+    font-size: 12.5px;
   }
   th {
     background: #0F172A;
     color: #FFFFFF;
     text-align: left;
-    padding: 10px 12px;
-    font-size: 12px;
+    padding: 9px 10px;
+    font-size: 11.5px;
     font-weight: 700;
   }
   th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
   td {
-    padding: 10px 12px;
+    padding: 8px 10px;
     border-bottom: 1px solid #E2E8F0;
     vertical-align: middle;
   }
   tr:nth-child(even) td { background: #F8FAFC; }
   .prod-name { font-weight: 700; color: #0F172A; }
-  .prod-slug { font-size: 11px; color: #64748B; margin-top: 2px; }
+  .prod-slug { font-size: 10.8px; color: #64748B; margin-top: 2px; }
   .muted-num { color: #475569; }
-  .bold-spread { font-weight: 800; color: #B91C1C; }
-  .sub-pct { font-size: 11px; font-weight: 600; color: #64748B; }
+  .bold-spread { font-weight: 800; color: #B91C1C; white-space: nowrap; }
+  .sub-pct { font-size: 10.8px; font-weight: 600; color: #64748B; margin-top: 1px; }
   .shop-pill {
     display: inline-block;
-    padding: 3px 9px;
+    padding: 3px 8px;
     border-radius: 999px;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 700;
     white-space: nowrap;
   }
   .moves-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 14px;
-    margin-bottom: 18px;
+    gap: 12px;
+    margin-bottom: 14px;
   }
   .move-card {
     border: 1px solid #CBD5E1;
     border-left: 4px solid #0284C7;
     border-radius: 8px;
-    padding: 12px 14px;
+    padding: 11px 13px;
     background: #FFFFFF;
   }
-  .move-shop { font-size: 11.5px; font-weight: 700; color: #0369A1; text-transform: uppercase; }
-  .move-title { font-size: 13.5px; font-weight: 700; margin: 4px 0; color: #0F172A; }
-  .move-delta { font-size: 15px; font-weight: 800; color: #047857; margin-bottom: 4px; }
-  .move-detail { font-size: 12px; color: #475569; }
+  .move-card.alert { border-left-color: #B91C1C; }
+  .move-shop { font-size: 11px; font-weight: 700; color: #0369A1; text-transform: uppercase; }
+  .move-card.alert .move-shop { color: #B91C1C; }
+  .move-title { font-size: 13px; font-weight: 700; margin: 3px 0; color: #0F172A; }
+  .move-delta { font-size: 14.5px; font-weight: 800; color: #047857; margin-bottom: 4px; }
+  .move-card.alert .move-delta { color: #B91C1C; }
+  .move-detail { font-size: 11.5px; color: #475569; line-height: 1.4; }
+  .compliance-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    background: #F0F9FF;
+    border: 1px solid #BAE6FD;
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    font-size: 11.5px;
+    color: #0C4A6E;
+  }
+  .compliance-bar strong { color: #0F172A; }
   .footer {
     border-top: 1px solid #CBD5E1;
-    padding-top: 12px;
+    padding-top: 10px;
     display: flex;
     justify-content: space-between;
-    font-size: 11.5px;
+    font-size: 11px;
     color: #475569;
+    gap: 16px;
   }
   .footer strong { color: #0F172A; }
 </style>
@@ -163,45 +183,45 @@
   <div class="page">
     <div class="header">
       <div>
-        <div class="brand">DealTruth VN · Mẫu Báo Cáo Theo Dõi Giá Đối Thủ B2B</div>
-        <h1>So Sánh Giá Bán Lẻ Chính Hãng &amp; Biến Động Thực Tế (06–11/12/2026)</h1>
-        <p class="subtitle">Trích xuất trực tiếp từ PostgreSQL (120 mốc giá công khai thu thập bởi worker HTML 24/7 — không dùng dữ liệu giả lập)</p>
+        <div class="brand">DealTruth VN · Mẫu Báo Cáo Theo Dõi Giá Đối Thủ &amp; Kiểm Soát MAP B2B</div>
+        <h1>So Sánh Giá Bán Lẻ &amp; Kiểm Soát MAP Thực Tế (06–12/12/2026)</h1>
+        <p class="subtitle">Trích xuất trực tiếp từ PostgreSQL (162 mốc giá công khai thu thập tự động — không dùng dữ liệu giả lập)</p>
       </div>
       <div class="meta-box">
-        <strong>Cập nhật: 11/12/2026 · 09:56 +07</strong>
-        Nguồn quét: CellphoneS · FPT Shop · TGDD · Tiki<br />
-        Chu kỳ kiểm tra: 6 giờ/lần (tự động)
+        <strong>Cập nhật: 12/12/2026 · 23:19 +07</strong>
+        Nguồn quét: CellphoneS · FPT Shop · TGDĐ · Tiki<br />
+        Chu kỳ: Tự động 24/7 · 0đ proxy · 0% shopper PII
       </div>
     </div>
 
     <div class="kpi-grid">
       <div class="kpi">
         <div class="kpi-label">Bản ghi lịch sử 14 ngày</div>
-        <div class="kpi-val">120 mốc giá</div>
-        <div class="kpi-sub">57 SKU đang theo dõi (19 SKU bán lẻ công nghệ)</div>
+        <div class="kpi-val">162 mốc giá</div>
+        <div class="kpi-sub">61 SKU đang theo dõi (23 SKU công nghệ + 38 Tiki)</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Nhóm đối chiếu đa sàn</div>
-        <div class="kpi-val">7 sản phẩm</div>
-        <div class="kpi-sub">CellphoneS vs FPT Shop vs TGDĐ vs Tiki</div>
+        <div class="kpi-val">10 sản phẩm</div>
+        <div class="kpi-sub">CellphoneS · FPT Shop · TGDĐ · Tiki Trading</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Chênh lệch giá lớn nhất</div>
-        <div class="kpi-val">879.000đ</div>
-        <div class="kpi-sub">AirPods 5: 3.390k (TGDĐ) vs 4.269k (Tiki)</div>
+        <div class="kpi-label">Chênh lệch MAP lớn nhất</div>
+        <div class="kpi-val red">1.840.000đ</div>
+        <div class="kpi-sub">S24 Ultra: 23.450k (FPT) vs 25.290k (CPS)</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Biến động nội sàn cao nhất</div>
-        <div class="kpi-val">-1.000.000đ</div>
-        <div class="kpi-sub">iPhone 18 Pro Max (FPT Shop) &amp; -500k XM5 (CPS)</div>
+        <div class="kpi-label">Độ lệch % MAP cao nhất</div>
+        <div class="kpi-val red">28.06%</div>
+        <div class="kpi-sub">Marshall Emberton II: lệch 1.400.000đ (CPS vs FPT)</div>
       </div>
     </div>
 
-    <h2 class="section-title">1. Ma trận chênh lệch giá công khai giữa các chuỗi bán lẻ (11/12/2026)</h2>
+    <h2 class="section-title">1. Ma trận chênh lệch giá công khai &amp; cảnh báo MAP giữa các chuỗi bán lẻ (12/12/2026)</h2>
     <table>
       <thead>
         <tr>
-          <th>Sản phẩm</th>
+          <th>Sản phẩm &amp; Dấu thời gian xác nhận</th>
           <th class="num">CellphoneS</th>
           <th class="num">FPT Shop</th>
           <th class="num">TGDĐ</th>
@@ -214,123 +234,157 @@
         
     <tr>
       <td>
-        <div class="prod-name">Tai nghe Apple AirPods 5</div>
-        <div class="prod-slug">apple-airpods-5 · 5 niêm yết</div>
+        <div class="prod-name">Điện thoại Samsung Galaxy S24 Ultra 12GB 256GB</div>
+        <div class="prod-slug">samsung-galaxy-s24-ultra-256gb · 2 niêm yết · Xác nhận 12/12 23:18 +07</div>
       </td>
-      <td class="num">3.590.000đ</td>
-      <td class="num">3.799.000đ</td>
-      <td class="num">3.390.000đ</td>
-      <td class="num muted-num">3.660.000đ – 4.269.000đ</td>
-      <td><span class="shop-pill" style="background:#FEF3C7;color:#92400E;">Thế Giới Di Động</span></td>
-      <td class="num bold-spread">+879.000đ<div class="sub-pct">(20.59%)</div></td>
-    </tr>
-    
-    <tr>
-      <td>
-        <div class="prod-name">iPhone 18 Pro Max 256GB</div>
-        <div class="prod-slug">apple-iphone-18-pro-max · 2 niêm yết</div>
-      </td>
-      <td class="num">41.490.000đ</td>
-      <td class="num">40.990.000đ</td>
-      <td class="num">—</td>
+      <td class="num">25.290.000đ</td>
+      <td class="num">23.450.000đ</td>
+      <td class="num muted-num">—</td>
       <td class="num muted-num">—</td>
       <td><span class="shop-pill" style="background:#EFF6FF;color:#1E40AF;">FPT Shop</span></td>
-      <td class="num bold-spread">+500.000đ<div class="sub-pct">(1.21%)</div></td>
+      <td class="num bold-spread">+1.840.000đ<div class="sub-pct">(7.28%)</div></td>
     </tr>
-    
+    <tr>
+      <td>
+        <div class="prod-name">Loa Bluetooth Marshall Emberton II</div>
+        <div class="prod-slug">marshall-emberton-ii · 2 niêm yết · Xác nhận 12/12 23:18 +07</div>
+      </td>
+      <td class="num">3.590.000đ</td>
+      <td class="num">4.990.000đ</td>
+      <td class="num muted-num">—</td>
+      <td class="num muted-num">—</td>
+      <td><span class="shop-pill" style="background:#ECFDF5;color:#065F46;">CellphoneS</span></td>
+      <td class="num bold-spread">+1.400.000đ<div class="sub-pct">(28.06%)</div></td>
+    </tr>
+    <tr>
+      <td>
+        <div class="prod-name">Điện thoại iPhone 16 Pro Max 256GB Chính hãng VN/A</div>
+        <div class="prod-slug">apple-iphone-16-pro-max-256gb · 2 niêm yết · Xác nhận 12/12 23:18 +07</div>
+      </td>
+      <td class="num">30.990.000đ</td>
+      <td class="num">29.990.000đ</td>
+      <td class="num muted-num">—</td>
+      <td class="num muted-num">—</td>
+      <td><span class="shop-pill" style="background:#EFF6FF;color:#1E40AF;">FPT Shop</span></td>
+      <td class="num bold-spread">+1.000.000đ<div class="sub-pct">(3.23%)</div></td>
+    </tr>
     <tr>
       <td>
         <div class="prod-name">Tai nghe Bluetooth choàng đầu Sony WH-1000XM5</div>
-        <div class="prod-slug">sony-wh-1000xm5 · 2 niêm yết</div>
+        <div class="prod-slug">sony-wh-1000xm5 · 2 niêm yết · Xác nhận 12/12 23:18 +07</div>
       </td>
       <td class="num">5.990.000đ</td>
       <td class="num">6.490.000đ</td>
-      <td class="num">—</td>
+      <td class="num muted-num">—</td>
       <td class="num muted-num">—</td>
       <td><span class="shop-pill" style="background:#ECFDF5;color:#065F46;">CellphoneS</span></td>
       <td class="num bold-spread">+500.000đ<div class="sub-pct">(7.70%)</div></td>
     </tr>
-    
+    <tr>
+      <td>
+        <div class="prod-name">iPhone 18 Pro Max 256GB</div>
+        <div class="prod-slug">apple-iphone-18-pro-max · 2 niêm yết · Xác nhận 12/12 23:17 +07</div>
+      </td>
+      <td class="num">41.490.000đ</td>
+      <td class="num">40.990.000đ</td>
+      <td class="num muted-num">—</td>
+      <td class="num muted-num">—</td>
+      <td><span class="shop-pill" style="background:#EFF6FF;color:#1E40AF;">FPT Shop</span></td>
+      <td class="num bold-spread">+500.000đ<div class="sub-pct">(1.21%)</div></td>
+    </tr>
+    <tr>
+      <td>
+        <div class="prod-name">Tai nghe Apple AirPods 5</div>
+        <div class="prod-slug">apple-airpods-5 · 5 niêm yết · Xác nhận 12/12 23:17 +07</div>
+      </td>
+      <td class="num">3.490.000đ</td>
+      <td class="num">3.799.000đ</td>
+      <td class="num">3.390.000đ</td>
+      <td class="num muted-num">3.340.000đ –<br />3.826.000đ</td>
+      <td><span class="shop-pill" style="background:#F3E8FF;color:#6B21A8;">Tiki (thường)</span><div class="sub-pct">Chuỗi: TGDĐ 3.390k</div></td>
+      <td class="num bold-spread">+486.000đ<div class="sub-pct">(12.70% · chuỗi +409k)</div></td>
+    </tr>
     <tr>
       <td>
         <div class="prod-name">Tai nghe Apple AirPods Pro 3</div>
-        <div class="prod-slug">apple-airpods-pro-3 · 3 niêm yết</div>
+        <div class="prod-slug">apple-airpods-pro-3 · 3 niêm yết · Xác nhận 12/12 23:17 +07</div>
       </td>
-      <td class="num">—</td>
+      <td class="num muted-num">—</td>
       <td class="num">6.590.000đ</td>
       <td class="num">6.190.000đ</td>
-      <td class="num muted-num">6.290.000đ</td>
-      <td><span class="shop-pill" style="background:#FEF3C7;color:#92400E;">Thế Giới Di Động</span></td>
+      <td class="num muted-num">6.190.000đ</td>
+      <td><span class="shop-pill" style="background:#FEF3C7;color:#92400E;">TGDĐ / Tiki</span></td>
       <td class="num bold-spread">+400.000đ<div class="sub-pct">(6.07%)</div></td>
     </tr>
-    
+    <tr>
+      <td>
+        <div class="prod-name">Máy lọc không khí Xiaomi Smart Air Purifier 4 Compact (BHR5860EU) 27W</div>
+        <div class="prod-slug">xiaomi-air-purifier-4-compact · 3 niêm yết · Xác nhận 12/12 23:18 +07</div>
+      </td>
+      <td class="num">1.890.000đ</td>
+      <td class="num">1.990.000đ</td>
+      <td class="num">1.791.000đ</td>
+      <td class="num muted-num">—</td>
+      <td><span class="shop-pill" style="background:#FEF3C7;color:#92400E;">Thế Giới Di Động</span></td>
+      <td class="num bold-spread">+199.000đ<div class="sub-pct">(10.00%)</div></td>
+    </tr>
     <tr>
       <td>
         <div class="prod-name">Loa Bluetooth JBL Go 4</div>
-        <div class="prod-slug">jbl-go-4 · 2 niêm yết</div>
+        <div class="prod-slug">jbl-go-4 · 2 niêm yết · Xác nhận 12/12 23:19 +07</div>
       </td>
       <td class="num">970.000đ</td>
       <td class="num">1.070.000đ</td>
-      <td class="num">—</td>
+      <td class="num muted-num">—</td>
       <td class="num muted-num">—</td>
       <td><span class="shop-pill" style="background:#ECFDF5;color:#065F46;">CellphoneS</span></td>
       <td class="num bold-spread">+100.000đ<div class="sub-pct">(9.35%)</div></td>
     </tr>
-    
     <tr>
       <td>
         <div class="prod-name">Chuột Bluetooth Logitech MX Master 3S Đen</div>
-        <div class="prod-slug">logitech-mx-master-3s · 2 niêm yết</div>
+        <div class="prod-slug">logitech-mx-master-3s · 2 niêm yết · Xác nhận 12/12 23:18 +07</div>
       </td>
       <td class="num">2.190.000đ</td>
       <td class="num">2.290.000đ</td>
-      <td class="num">—</td>
+      <td class="num muted-num">—</td>
       <td class="num muted-num">—</td>
       <td><span class="shop-pill" style="background:#ECFDF5;color:#065F46;">CellphoneS</span></td>
       <td class="num bold-spread">+100.000đ<div class="sub-pct">(4.37%)</div></td>
     </tr>
-    
-    <tr>
-      <td>
-        <div class="prod-name">Máy lọc không khí Xiaomi Smart Air Purifier 4 Compact (BHR5860EU) 27W</div>
-        <div class="prod-slug">xiaomi-air-purifier-4-compact · 2 niêm yết</div>
-      </td>
-      <td class="num">1.890.000đ</td>
-      <td class="num">1.990.000đ</td>
-      <td class="num">—</td>
-      <td class="num muted-num">—</td>
-      <td><span class="shop-pill" style="background:#ECFDF5;color:#065F46;">CellphoneS</span></td>
-      <td class="num bold-spread">+100.000đ<div class="sub-pct">(5.03%)</div></td>
-    </tr>
-    
       </tbody>
     </table>
 
-    <h2 class="section-title">2. Ba nhịp điều chỉnh giá thật được ghi nhận tự động (06–11/12/2026)</h2>
+    <h2 class="section-title">2. Chênh lệch MAP nổi bật &amp; Nhịp điều chỉnh giá thật ngày đôi 12/12 (06–12/12/2026)</h2>
     <div class="moves-grid">
-      <div class="move-card">
-        <div class="move-shop">CellphoneS · sku_id 53</div>
-        <div class="move-title">Sony WH-1000XM5</div>
-        <div class="move-delta">-500.000đ (-7,70%)</div>
-        <div class="move-detail">07/12: 6.490.000đ → 09/12: 6.310.000đ → 11/12: 5.990.000đ. FPT Shop hiện giữ 6.490.000đ (đắt hơn 500.000đ).</div>
+      <div class="move-card alert">
+        <div class="move-shop">Cảnh báo MAP 12/12 · Flagship &amp; Loa</div>
+        <div class="move-title">S24 Ultra · Emberton II · iPhone 16 PM</div>
+        <div class="move-delta">Chênh 1.000.000đ – 1.840.000đ</div>
+        <div class="move-detail">Galaxy S24 Ultra: FPT 23.450k vs CPS 25.290k (<b>1.840.000đ</b>). Marshall Emberton II: CPS 3.590k vs FPT 4.990k (<b>1.400.000đ / 28,06%</b>). iPhone 16 Pro Max: FPT 29.990k vs CPS 30.990k (<b>1.000.000đ</b>).</div>
       </div>
       <div class="move-card">
-        <div class="move-shop">FPT Shop · sku_id 13</div>
-        <div class="move-title">iPhone 18 Pro Max 256GB</div>
-        <div class="move-delta">-1.000.000đ từ đỉnh</div>
-        <div class="move-detail">41.490.000đ → tăng lên 41.990.000đ (06/12) → giảm về 40.990.000đ (11/12), rẻ hơn CellphoneS 500.000đ.</div>
+        <div class="move-shop">CellphoneS (sku 53) &amp; FPT Shop (sku 13)</div>
+        <div class="move-title">Sony WH-1000XM5 &amp; iPhone 18 Pro Max</div>
+        <div class="move-delta">-500.000đ &amp; -1.000.000đ</div>
+        <div class="move-detail">Sony XM5 ở CPS: 6.490k (07/12) → 6.310k → 5.990k (10–12/12), rẻ hơn FPT <b>500.000đ</b> (6.490k). iPhone 18 Pro Max ở FPT: 41.990k (06/12) → 40.990k, rẻ hơn CPS <b>500.000đ</b>.</div>
       </div>
       <div class="move-card">
-        <div class="move-shop">Thế Giới Di Động · sku_id 5</div>
-        <div class="move-title">Apple AirPods 5</div>
-        <div class="move-delta">-100.000đ (-2,87%)</div>
-        <div class="move-detail">06–09/12: 3.490.000đ → 11/12: 3.390.000đ. Rẻ hơn CellphoneS 200.000đ và FPT Shop 409.000đ.</div>
+        <div class="move-shop">Nhịp giảm 12/12 &amp; So sánh 3 chuỗi</div>
+        <div class="move-title">AirPods 5 · AirPods Pro 3 · Xiaomi</div>
+        <div class="move-delta">Hạ tới -443.000đ · Chênh 3 chuỗi</div>
+        <div class="move-detail">AirPods 5 (12/12): CPS hạ 3.590k → 3.490k; TGDĐ 3.390k; Tiki hạ 4.269k → 3.826k (không dây) &amp; 3.340k (thường). AirPods Pro 3: Tiki hạ 6.290k → 6.190k khớp TGDĐ. Xiaomi 4 Compact: TGDĐ 1.791k vs CPS 1.890k vs FPT 1.990k.</div>
       </div>
     </div>
 
+    <div class="compliance-bar">
+      <div><strong>Chứng cứ Luật Quảng cáo 75/2025/QH15:</strong> Mỗi mốc giá lưu kèm <code>valid_from</code>, <code>last_confirmed_at</code> (+07) &amp; URL công khai trong PostgreSQL <code>price_intervals</code>, làm bằng chứng đối chiếu quảng cáo so sánh &amp; kiểm tra phá giá MAP.</div>
+      <div><strong>Tuân thủ Luật BVDLCN 91/2025/QH15:</strong> <b>0% shopper PII</b> (không cào tên, SĐT, bình luận hay dữ liệu người mua cuối); dữ liệu gốc lưu tại hạ tầng Việt Nam.</div>
+    </div>
+
     <div class="footer">
-      <div><strong>Tệp đính kèm mẫu:</strong> dealtruth_b2b_price_history_14d.csv (120 dòng) · dealtruth_b2b_cross_shop_matrix.csv (7 nhóm SKU)</div>
-      <div><strong>Gói thử thủ công (OPP_02 Concierge):</strong> 20 SKU/đối thủ · Cảnh báo sáng hàng ngày/tuần · 99k–199k/tháng</div>
+      <div><strong>Tệp mẫu:</strong> dealtruth_b2b_price_history_14d.csv (162 dòng · 61 SKU) · dealtruth_b2b_cross_shop_matrix.csv (10 nhóm)</div>
+      <div><strong>Gói B2B (chưa VAT):</strong> A KOC 199k/th (1,99M/năm) · B Brand MAP 699k/th · C Agency 1,49M/th</div>
     </div>
   </div>
 </body>
